@@ -1,5 +1,8 @@
 
 <?php
+require_once __DIR__ . '/config/auth.php';
+require_login();
+
 require_once __DIR__ . '/config/database.php';
 
 // Calculate total income
@@ -56,6 +59,7 @@ function money($amount) {
             <a href="pages/transactions.php">Transactions</a>
             <a href="#">Reports</a>
             <a href="#">Settings</a>
+            <a href="logout.php">Logout</a>
         </nav>
     </aside>
 
@@ -68,7 +72,9 @@ function money($amount) {
             </div>
 
             <div>
-                <strong>BizTrack User</strong>
+                <strong>
+                    <?php echo e($_SESSION['user_name'] ?? 'BizTrack User'); ?>
+                </strong>
             </div>
         </header>
 
@@ -120,19 +126,19 @@ function money($amount) {
 
                         <tr>
                             <td>
-                                <?php echo htmlspecialchars($transaction['transaction_date']); ?>
+                                <?php echo e($transaction['transaction_date']); ?>
                             </td>
 
                             <td>
-                                <?php echo htmlspecialchars($transaction['description'] ?? ''); ?>
+                                <?php echo e($transaction['description'] ?? ''); ?>
                             </td>
 
                             <td>
-                                <?php echo htmlspecialchars($transaction['category']); ?>
+                                <?php echo e($transaction['category']); ?>
                             </td>
 
                             <td>
-                                <?php echo htmlspecialchars(ucfirst($transaction['transaction_type'])); ?>
+                                <?php echo e(ucfirst($transaction['transaction_type'])); ?>
                             </td>
 
                             <td class="<?php echo $transaction['transaction_type'] === 'income' ? 'income' : 'expense'; ?>">
