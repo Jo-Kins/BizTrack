@@ -1,34 +1,42 @@
 
 <?php
+require_once __DIR__ . '/../config/auth.php';
+require_login();
+
 require_once __DIR__ . '/../config/database.php';
 
 $message = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $description = trim($_POST['description'] ?? '');
-    $category = trim($_POST['category'] ?? '');
-    $amount = filter_var($_POST['amount'] ?? '', FILTER_VALIDATE_FLOAT);
-    $date = $_POST['transaction_date'] ?? '';
 
-    if (
-        $description === '' ||
-        $category === '' ||
-        $amount === false ||
-        $amount <= 0 ||
-        !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)
-    ) {
-        $message = 'Please enter valid expense details.';
+    if (!verify_csrf_token()) {
+        $message = 'Invalid form submission. Please try again.';
     } else {
-        $stmt = $pdo->prepare("
-            INSERT INTO transactions
-            (transaction_type, category, description, amount, transaction_date)
-            VALUES ('expense', ?, ?, ?, ?)
-        ");
+        $description = trim($_POST['description'] ?? '');
+        $category = trim($_POST['category'] ?? '');
+        $amount = filter_var($_POST['amount'] ?? '', FILTER_VALIDATE_FLOAT);
+        $date = $_POST['transaction_date'] ?? '';
 
-        $stmt->execute([$category, $description, $amount, $date]);
+        if (
+            $description === '' ||
+            $category === '' ||
+            $amount === false ||
+            $amount <= 0 ||
+            !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)
+        ) {
+            $message = 'Please enter valid expense details.';
+        } else {
+            $stmt = $pdo->prepare("
+                INSERT INTO transactions
+                (transaction_type, category, description, amount, transaction_date)
+                VALUES ('expense', ?, ?, ?, ?)
+            ");
 
-        header('Location: expenses.php?success=1');
-        exit;
+            $stmt->execute([$category, $description, $amount, $date]);
+
+            header('Location: expenses.php?success=1');
+            exit;
+        }
     }
 }
 
@@ -109,6 +117,7 @@ $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
             <a href="transactions.php">Transactions</a>
             <a href="#">Reports</a>
             <a href="#">Settings</a>
+            <a href="../logout.php">Logout</a>
         </nav>
     </aside>
 
@@ -119,6 +128,10 @@ $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
                 <h1>Expense Management</h1>
                 <p>Record and monitor your business expenses.</p>
             </div>
+
+            <div>
+                <strong><?php echo e($_SESSION['user_name'] ?? 'BizTrack User'); ?></strong>
+            </div>
         </header>
 
         <section class="form-card">
@@ -128,11 +141,14 @@ $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             <?php if ($message): ?>
                 <p class="success-message">
-                    <?php echo htmlspecialchars($message); ?>
+                    <?php echo e($message); ?>
                 </p>
             <?php endif; ?>
 
             <form method="POST">
+
+                <input type="hidden" name="csrf_token"
+                       value="<?php echo e(csrf_token()); ?>">
 
                 <div class="form-group">
                     <label>Description</label>
@@ -194,17 +210,11 @@ $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
                         <?php foreach ($expenses as $expense): ?>
 
                             <tr>
-                                <td>
-                                    <?php echo htmlspecialchars($expense['transaction_date']); ?>
-                                </td>
+                                <td><?php echo e($expense['transaction_date']); ?></td>
 
-                                <td>
-                                    <?php echo htmlspecialchars($expense['description'] ?? ''); ?>
-                                </td>
+                                <td><?php echo e($expense['description'] ?? ''); ?></td>
 
-                                <td>
-                                    <?php echo htmlspecialchars($expense['category']); ?>
-                                </td>
+                                <td><?php echo e($expense['category']); ?></td>
 
                                 <td class="expense">
                                     KSh <?php echo number_format((float)$expense['amount'], 2); ?>

@@ -1,11 +1,19 @@
 
 <?php
+require_once __DIR__ . '/../config/auth.php';
+require_login();
+
 require_once __DIR__ . '/../config/database.php';
 
 $message = '';
 
-// Delete transaction
+// Delete transaction securely
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'])) {
+
+    if (!verify_csrf_token()) {
+        die('Invalid request. Please refresh the page and try again.');
+    }
+
     $id = filter_var($_POST['delete_id'], FILTER_VALIDATE_INT);
 
     if ($id && $id > 0) {
@@ -129,11 +137,19 @@ $transactions = $stmt->fetchAll(PDO::FETCH_ASSOC);
                 <h1>Transactions</h1>
                 <p>View and manage all business transactions.</p>
             </div>
+
+            <div>
+                <span>
+                    Welcome, <?php echo e($_SESSION['user_name'] ?? 'BizTrack User'); ?>
+                </span>
+                |
+                <a href="../logout.php">Logout</a>
+            </div>
         </header>
 
         <?php if ($message): ?>
             <p class="success-message">
-                <?php echo htmlspecialchars($message); ?>
+                <?php echo e($message); ?>
             </p>
         <?php endif; ?>
 
@@ -148,15 +164,19 @@ $transactions = $stmt->fetchAll(PDO::FETCH_ASSOC);
                     type="text"
                     name="search"
                     placeholder="Search description or category"
-                    value="<?php echo htmlspecialchars($search); ?>"
+                    value="<?php echo e($search); ?>"
                 >
 
                 <select name="type">
                     <option value="all">All Transactions</option>
-                    <option value="income" <?php echo $type === 'income' ? 'selected' : ''; ?>>
+
+                    <option value="income"
+                        <?php echo $type === 'income' ? 'selected' : ''; ?>>
                         Income
                     </option>
-                    <option value="expense" <?php echo $type === 'expense' ? 'selected' : ''; ?>>
+
+                    <option value="expense"
+                        <?php echo $type === 'expense' ? 'selected' : ''; ?>>
                         Expenses
                     </option>
                 </select>
@@ -193,19 +213,19 @@ $transactions = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                             <tr>
                                 <td>
-                                    <?php echo htmlspecialchars($transaction['transaction_date']); ?>
+                                    <?php echo e($transaction['transaction_date']); ?>
                                 </td>
 
                                 <td>
-                                    <?php echo htmlspecialchars($transaction['description'] ?? ''); ?>
+                                    <?php echo e($transaction['description'] ?? ''); ?>
                                 </td>
 
                                 <td>
-                                    <?php echo htmlspecialchars($transaction['category']); ?>
+                                    <?php echo e($transaction['category']); ?>
                                 </td>
 
                                 <td>
-                                    <?php echo ucfirst($transaction['transaction_type']); ?>
+                                    <?php echo e(ucfirst($transaction['transaction_type'])); ?>
                                 </td>
 
                                 <td class="<?php echo $transaction['transaction_type'] === 'income' ? 'income' : 'expense'; ?>">
@@ -216,9 +236,17 @@ $transactions = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                     <form method="POST"
                                           onsubmit="return confirm('Are you sure you want to delete this transaction?');">
 
-                                        <input type="hidden"
-                                               name="delete_id"
-                                               value="<?php echo (int)$transaction['id']; ?>">
+                                        <input
+                                            type="hidden"
+                                            name="csrf_token"
+                                            value="<?php echo e(csrf_token()); ?>"
+                                        >
+
+                                        <input
+                                            type="hidden"
+                                            name="delete_id"
+                                            value="<?php echo (int)$transaction['id']; ?>"
+                                        >
 
                                         <button type="submit" class="delete-btn">
                                             Delete
