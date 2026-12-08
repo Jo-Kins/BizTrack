@@ -1,5 +1,6 @@
 
 <?php
+
 // Start a secure session
 if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
@@ -20,7 +21,7 @@ function is_logged_in(): bool
 function require_login(): void
 {
     if (!is_logged_in()) {
-        header("Location: login.php");
+        header("Location: /biztrack/login.php");
         exit;
     }
 }

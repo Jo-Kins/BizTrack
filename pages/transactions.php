@@ -5,9 +5,10 @@ require_login();
 
 require_once __DIR__ . '/../config/database.php';
 
+$userId = current_user_id();
 $message = '';
 
-// Delete transaction securely
+// Delete only the logged-in user's transaction
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'])) {
 
     if (!verify_csrf_token()) {
@@ -17,11 +18,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'])) {
     $id = filter_var($_POST['delete_id'], FILTER_VALIDATE_INT);
 
     if ($id && $id > 0) {
-        $stmt = $pdo->prepare("DELETE FROM transactions WHERE id = ?");
-        $stmt->execute([$id]);
+        $stmt = $pdo->prepare("
+            DELETE FROM transactions
+            WHERE id = ? AND user_id = ?
+        ");
 
-        header('Location: transactions.php?deleted=1');
-        exit;
+        $stmt->execute([$id, $userId]);
+
+        if ($stmt->rowCount() > 0) {
+            header('Location: transactions.php?deleted=1');
+            exit;
+        } else {
+            $message = 'Transaction not found or you are not authorized to delete it.';
+        }
     }
 }
 
@@ -33,8 +42,9 @@ if (isset($_GET['deleted'])) {
 $search = trim($_GET['search'] ?? '');
 $type = $_GET['type'] ?? 'all';
 
-$sql = "SELECT * FROM transactions WHERE 1=1";
-$params = [];
+// Always restrict transactions to the logged-in user
+$sql = "SELECT * FROM transactions WHERE user_id = ?";
+$params = [$userId];
 
 if ($search !== '') {
     $sql .= " AND (description LIKE ? OR category LIKE ?)";

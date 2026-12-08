@@ -5,32 +5,41 @@ require_login();
 
 require_once __DIR__ . '/config/database.php';
 
-// Calculate total income
-$incomeQuery = $pdo->query("
+$userId = current_user_id();
+
+// Calculate total income for the logged-in user
+$incomeQuery = $pdo->prepare("
     SELECT COALESCE(SUM(amount), 0)
     FROM transactions
     WHERE transaction_type = 'income'
+    AND user_id = ?
 ");
+$incomeQuery->execute([$userId]);
 $totalIncome = $incomeQuery->fetchColumn();
 
-// Calculate total expenses
-$expenseQuery = $pdo->query("
+// Calculate total expenses for the logged-in user
+$expenseQuery = $pdo->prepare("
     SELECT COALESCE(SUM(amount), 0)
     FROM transactions
     WHERE transaction_type = 'expense'
+    AND user_id = ?
 ");
+$expenseQuery->execute([$userId]);
 $totalExpenses = $expenseQuery->fetchColumn();
 
 // Calculate balance
 $balance = $totalIncome - $totalExpenses;
 
-// Get recent transactions
-$transactions = $pdo->query("
+// Get recent transactions for the logged-in user
+$transactionQuery = $pdo->prepare("
     SELECT *
     FROM transactions
+    WHERE user_id = ?
     ORDER BY transaction_date DESC, id DESC
     LIMIT 10
-")->fetchAll(PDO::FETCH_ASSOC);
+");
+$transactionQuery->execute([$userId]);
+$transactions = $transactionQuery->fetchAll(PDO::FETCH_ASSOC);
 
 function money($amount) {
     return 'KSh ' . number_format((float)$amount, 2);

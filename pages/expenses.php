@@ -6,6 +6,7 @@ require_login();
 require_once __DIR__ . '/../config/database.php';
 
 $message = '';
+$userId = current_user_id();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -28,11 +29,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $stmt = $pdo->prepare("
                 INSERT INTO transactions
-                (transaction_type, category, description, amount, transaction_date)
-                VALUES ('expense', ?, ?, ?, ?)
+                (user_id, transaction_type, category, description, amount, transaction_date)
+                VALUES (?, 'expense', ?, ?, ?, ?)
             ");
 
-            $stmt->execute([$category, $description, $amount, $date]);
+            $stmt->execute([
+                $userId,
+                $category,
+                $description,
+                $amount,
+                $date
+            ]);
 
             header('Location: expenses.php?success=1');
             exit;
@@ -44,11 +51,15 @@ if (isset($_GET['success'])) {
     $message = 'Expense recorded successfully!';
 }
 
-$stmt = $pdo->query("
+// Fetch only the logged-in user's expenses
+$stmt = $pdo->prepare("
     SELECT * FROM transactions
     WHERE transaction_type = 'expense'
+    AND user_id = ?
     ORDER BY transaction_date DESC, id DESC
 ");
+
+$stmt->execute([$userId]);
 
 $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
