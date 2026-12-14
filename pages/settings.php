@@ -4,6 +4,7 @@ require_once __DIR__ . '/../config/auth.php';
 require_login();
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/uploads.php';
 
 $userId = current_user_id();
 
@@ -19,11 +20,110 @@ $phone = '';
 $email = '';
 $location = '';
 
+$profilePicture = null;
+$businessLogo = null;
+$coverImage = null;
+$dashboardBackground = null;
+$theme = 'light';
+
+// Load existing user settings.
+$userQuery = $pdo->prepare("
+    SELECT profile_picture, theme
+    FROM users
+    WHERE id = ?
+");
+
+$userQuery->execute([$userId]);
+$userSettings = $userQuery->fetch(PDO::FETCH_ASSOC);
+
+if ($userSettings) {
+    $profilePicture = $userSettings['profile_picture'] ?? null;
+    $theme = $userSettings['theme'] ?? 'light';
+}
+
+if (!in_array($theme, ['light', 'dark'], true)) {
+    $theme = 'light';
+}
+
+// Load existing business profile.
+$profileQuery = $pdo->prepare("
+    SELECT *
+    FROM business_profiles
+    WHERE user_id = ?
+");
+
+$profileQuery->execute([$userId]);
+$profile = $profileQuery->fetch(PDO::FETCH_ASSOC);
+
+if ($profile) {
+    $businessName = $profile['business_name'] ?? '';
+    $businessType = $profile['business_type'] ?? '';
+    $phone = $profile['phone'] ?? '';
+    $email = $profile['email'] ?? '';
+    $location = $profile['location'] ?? '';
+
+    $businessLogo = $profile['business_logo'] ?? null;
+    $coverImage = $profile['cover_image'] ?? null;
+    $dashboardBackground = $profile['dashboard_background'] ?? null;
+}
+
+$businessTypes = [
+    'Retail Shop',
+    'Restaurant / Hotel',
+    'Salon / Barbershop',
+    'Agriculture / Farming',
+    'Transport',
+    'Wholesale',
+    'Hardware',
+    'Clothing / Fashion',
+    'Professional Services',
+    'Other'
+];
+
+// Safely delete an old image belonging to the logged-in user.
+function delete_old_user_image(?string $imagePath, int $userId): void {
+
+    if (!$imagePath) {
+        return;
+    }
+
+    $expectedPrefix = 'uploads/users/' . $userId . '/';
+
+    if (strpos($imagePath, $expectedPrefix) !== 0) {
+        return;
+    }
+
+    $filename = basename($imagePath);
+
+    if ($filename === '' || $filename === '.' || $filename === '..') {
+        return;
+    }
+
+    $directory = dirname(__DIR__)
+        . DIRECTORY_SEPARATOR . 'uploads'
+        . DIRECTORY_SEPARATOR . 'users'
+        . DIRECTORY_SEPARATOR . $userId;
+
+    $fullPath = $directory . DIRECTORY_SEPARATOR . $filename;
+
+    $realDirectory = realpath($directory);
+    $realFile = realpath($fullPath);
+
+    if (
+        $realDirectory !== false &&
+        $realFile !== false &&
+        dirname($realFile) === $realDirectory &&
+        is_file($realFile)
+    ) {
+        @unlink($realFile);
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!verify_csrf_token()) {
 
-        $message = 'Invalid form submission. Please try again.';
+        $message = 'Invalid form submission. Please refresh and try again.';
         $messageType = 'error';
 
     } else {
@@ -33,6 +133,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $phone = trim($_POST['phone'] ?? '');
         $email = trim($_POST['email'] ?? '');
         $location = trim($_POST['location'] ?? '');
+
+        $newTheme = $_POST['theme'] ?? 'light';
+
+        if (!in_array($newTheme, ['light', 'dark'], true)) {
+            $newTheme = 'light';
+        }
 
         if ($businessName === '') {
 
@@ -49,35 +155,206 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } else {
 
-            $saveQuery = $pdo->prepare("
-                INSERT INTO business_profiles
-                (user_id, business_name, business_type, phone, email, location)
-                VALUES (?, ?, ?, ?, ?, ?)
+            $newProfilePicture = $profilePicture;
+            $newBusinessLogo = $businessLogo;
+            $newCoverImage = $coverImage;
+            $newDashboardBackground = $dashboardBackground;
 
-                ON DUPLICATE KEY UPDATE
-                    business_name = VALUES(business_name),
-                    business_type = VALUES(business_type),
-                    phone = VALUES(phone),
-                    email = VALUES(email),
-                    location = VALUES(location)
-            ");
+            $uploadedPaths = [];
 
-            $saveQuery->execute([
-                $userId,
-                $businessName,
-                $businessType,
-                $phone,
-                $email,
-                $location
-            ]);
+            $uploadFields = [
+                [
+                    'field' => 'profile_picture',
+                    'type' => 'profile_picture',
+                    'old' => $profilePicture
+                ],
+                [
+                    'field' => 'business_logo',
+                    'type' => 'business_logo',
+                    'old' => $businessLogo
+                ],
+                [
+                    'field' => 'cover_image',
+                    'type' => 'cover_image',
+                    'old' => $coverImage
+                ],
+                [
+                    'field' => 'dashboard_background',
+                    'type' => 'dashboard_background',
+                    'old' => $dashboardBackground
+                ]
+            ];
 
-            $message = 'Business profile saved successfully!';
-            $messageType = 'success';
+            $uploadError = '';
+
+            foreach ($uploadFields as $upload) {
+
+                $result = upload_user_image(
+                    $upload['field'],
+                    $upload['type'],
+                    $upload['old']
+                );
+
+                if (!$result['success']) {
+                    $uploadError = $result['message'];
+                    break;
+                }
+
+                $newPath = $result['path'] ?? null;
+
+                if (
+                    $newPath &&
+                    $newPath !== $upload['old']
+                ) {
+                    $uploadedPaths[] = $newPath;
+                }
+
+                switch ($upload['type']) {
+
+                    case 'profile_picture':
+                        $newProfilePicture = $newPath;
+                        break;
+
+                    case 'business_logo':
+                        $newBusinessLogo = $newPath;
+                        break;
+
+                    case 'cover_image':
+                        $newCoverImage = $newPath;
+                        break;
+
+                    case 'dashboard_background':
+                        $newDashboardBackground = $newPath;
+                        break;
+                }
+            }
+
+            if ($uploadError !== '') {
+
+                foreach ($uploadedPaths as $path) {
+                    delete_old_user_image($path, $userId);
+                }
+
+                $message = $uploadError;
+                $messageType = 'error';
+
+            } else {
+
+                try {
+
+                    $pdo->beginTransaction();
+
+                    $saveQuery = $pdo->prepare("
+                        INSERT INTO business_profiles
+                        (
+                            user_id,
+                            business_name,
+                            business_type,
+                            phone,
+                            email,
+                            location,
+                            business_logo,
+                            cover_image,
+                            dashboard_background
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+
+                        ON DUPLICATE KEY UPDATE
+                            business_name = VALUES(business_name),
+                            business_type = VALUES(business_type),
+                            phone = VALUES(phone),
+                            email = VALUES(email),
+                            location = VALUES(location),
+                            business_logo = VALUES(business_logo),
+                            cover_image = VALUES(cover_image),
+                            dashboard_background = VALUES(dashboard_background)
+                    ");
+
+                    $saveQuery->execute([
+                        $userId,
+                        $businessName,
+                        $businessType,
+                        $phone,
+                        $email,
+                        $location,
+                        $newBusinessLogo,
+                        $newCoverImage,
+                        $newDashboardBackground
+                    ]);
+
+                    $userUpdate = $pdo->prepare("
+                        UPDATE users
+                        SET profile_picture = ?, theme = ?
+                        WHERE id = ?
+                    ");
+
+                    $userUpdate->execute([
+                        $newProfilePicture,
+                        $newTheme,
+                        $userId
+                    ]);
+
+                    $pdo->commit();
+
+                    // Delete replaced images only after successful database save.
+                    if (
+                        $profilePicture &&
+                        $profilePicture !== $newProfilePicture
+                    ) {
+                        delete_old_user_image($profilePicture, $userId);
+                    }
+
+                    if (
+                        $businessLogo &&
+                        $businessLogo !== $newBusinessLogo
+                    ) {
+                        delete_old_user_image($businessLogo, $userId);
+                    }
+
+                    if (
+                        $coverImage &&
+                        $coverImage !== $newCoverImage
+                    ) {
+                        delete_old_user_image($coverImage, $userId);
+                    }
+
+                    if (
+                        $dashboardBackground &&
+                        $dashboardBackground !== $newDashboardBackground
+                    ) {
+                        delete_old_user_image($dashboardBackground, $userId);
+                    }
+
+                    $profilePicture = $newProfilePicture;
+                    $businessLogo = $newBusinessLogo;
+                    $coverImage = $newCoverImage;
+                    $dashboardBackground = $newDashboardBackground;
+                    $theme = $newTheme;
+
+                    $message = 'Your BizTrack settings were saved successfully!';
+                    $messageType = 'success';
+
+                } catch (Throwable $exception) {
+
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+
+                    foreach ($uploadedPaths as $path) {
+                        delete_old_user_image($path, $userId);
+                    }
+
+                    error_log('BizTrack settings error: ' . $exception->getMessage());
+
+                    $message = 'Could not save your settings. Please try again.';
+                    $messageType = 'error';
+                }
+            }
         }
     }
 }
 
-// Load saved business profile
+// Reload saved business profile.
 $profileQuery = $pdo->prepare("
     SELECT *
     FROM business_profiles
@@ -85,29 +362,38 @@ $profileQuery = $pdo->prepare("
 ");
 
 $profileQuery->execute([$userId]);
-
 $profile = $profileQuery->fetch(PDO::FETCH_ASSOC);
 
 if ($profile) {
-    $businessName = $profile['business_name'];
+    $businessName = $profile['business_name'] ?? '';
     $businessType = $profile['business_type'] ?? '';
     $phone = $profile['phone'] ?? '';
     $email = $profile['email'] ?? '';
     $location = $profile['location'] ?? '';
+
+    $businessLogo = $profile['business_logo'] ?? null;
+    $coverImage = $profile['cover_image'] ?? null;
+    $dashboardBackground = $profile['dashboard_background'] ?? null;
 }
 
-$businessTypes = [
-    'Retail Shop',
-    'Restaurant / Hotel',
-    'Salon / Barbershop',
-    'Agriculture / Farming',
-    'Transport',
-    'Wholesale',
-    'Hardware',
-    'Clothing / Fashion',
-    'Professional Services',
-    'Other'
-];
+// Reload saved user preferences.
+$userQuery = $pdo->prepare("
+    SELECT profile_picture, theme
+    FROM users
+    WHERE id = ?
+");
+
+$userQuery->execute([$userId]);
+$userSettings = $userQuery->fetch(PDO::FETCH_ASSOC);
+
+if ($userSettings) {
+    $profilePicture = $userSettings['profile_picture'] ?? null;
+    $theme = $userSettings['theme'] ?? 'light';
+}
+
+if (!in_array($theme, ['light', 'dark'], true)) {
+    $theme = 'light';
+}
 
 ?>
 
@@ -115,17 +401,13 @@ $businessTypes = [
 <!DOCTYPE html>
 <html lang="en">
 <head>
-
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
 <title>BizTrack | Business Settings</title>
-
 <link rel="stylesheet" href="../assets/css/style.css">
-
 </head>
 
-<body>
+<body data-theme="<?php echo e($theme); ?>">
 
 <div class="container">
 
@@ -145,24 +427,27 @@ $businessTypes = [
 </aside>
 <?php endif; ?>
 
-<main class="main-content">
+<main class="main-content" data-theme="<?php echo e($theme); ?>">
 
 <style>
 .settings-card {
     background: white;
     padding: 25px;
-    border-radius: 12px;
-    max-width: 750px;
+    border-radius: 14px;
+    max-width: 850px;
     margin-top: 25px;
+    box-shadow: 0 5px 20px rgba(15, 40, 75, 0.06);
 }
 
 .settings-card h2 {
     margin-bottom: 10px;
+    color: #17365d;
 }
 
 .settings-description {
     color: #64748b;
     margin-bottom: 25px;
+    line-height: 1.6;
 }
 
 .settings-form {
@@ -179,35 +464,86 @@ $businessTypes = [
 
 .settings-form .form-group label {
     font-weight: 600;
+    color: #263449;
 }
 
-.settings-form .form-group input,
-.settings-form .form-group select {
+.settings-form input,
+.settings-form select {
     padding: 12px;
     border: 1px solid #dce3ed;
-    border-radius: 7px;
+    border-radius: 8px;
     width: 100%;
     box-sizing: border-box;
+    font-size: 14px;
+}
+
+.settings-form input[type="file"] {
+    background: #f8fafc;
+}
+
+.settings-form input:focus,
+.settings-form select:focus {
+    outline: none;
+    border-color: #2368c4;
+    box-shadow: 0 0 0 3px rgba(35, 104, 196, 0.1);
+}
+
+.settings-section {
+    border-top: 1px solid #e8edf4;
+    padding-top: 22px;
+    margin-top: 10px;
+}
+
+.settings-section h3 {
+    margin-bottom: 8px;
+    color: #17365d;
+}
+
+.settings-section-description {
+    color: #64748b;
+    font-size: 14px;
+    margin-bottom: 18px;
+}
+
+.image-preview {
+    width: 110px;
+    height: 110px;
+    object-fit: cover;
+    border-radius: 12px;
+    border: 1px solid #dce3ed;
+    background: #f1f5f9;
+    margin-bottom: 10px;
+}
+
+.image-preview.round {
+    border-radius: 50%;
+}
+
+.cover-preview {
+    width: 100%;
+    max-width: 420px;
+    height: 130px;
 }
 
 .save-button {
-    background: #2368c4;
+    background: linear-gradient(135deg, #2368c4, #174f9b);
     color: white;
-    padding: 13px 22px;
+    padding: 14px 24px;
     border: none;
-    border-radius: 7px;
+    border-radius: 8px;
     cursor: pointer;
     font-size: 15px;
-    margin-top: 5px;
+    font-weight: 600;
+    margin-top: 8px;
 }
 
 .save-button:hover {
-    background: #174f9b;
+    opacity: 0.92;
 }
 
 .settings-message {
-    padding: 13px;
-    border-radius: 7px;
+    padding: 14px;
+    border-radius: 8px;
     margin-top: 20px;
 }
 
@@ -221,6 +557,11 @@ $businessTypes = [
     color: #991b1b;
 }
 
+.settings-hint {
+    color: #64748b;
+    font-size: 12px;
+}
+
 @media(max-width: 600px) {
     .settings-card {
         padding: 18px;
@@ -232,7 +573,7 @@ $businessTypes = [
 
     <div>
         <h1>Business Settings</h1>
-        <p>Manage your business information.</p>
+        <p>Personalize your BizTrack account and business profile.</p>
     </div>
 
     <div>
@@ -246,11 +587,9 @@ $businessTypes = [
 </header>
 
 <?php if ($message): ?>
-
 <div class="settings-message <?php echo e($messageType); ?>">
     <?php echo e($message); ?>
 </div>
-
 <?php endif; ?>
 
 <section class="settings-card">
@@ -258,7 +597,7 @@ $businessTypes = [
     <h2>Business Profile</h2>
 
     <p class="settings-description">
-        Enter your business details below. You can update this information whenever necessary.
+        Manage your business information and the details displayed in BizTrack.
     </p>
 
     <form
@@ -266,6 +605,7 @@ $businessTypes = [
         action="settings.php"
         class="settings-form"
         data-spa-form
+        enctype="multipart/form-data"
     >
 
         <input
@@ -275,9 +615,7 @@ $businessTypes = [
         >
 
         <div class="form-group">
-
             <label for="business_name">Business Name *</label>
-
             <input
                 type="text"
                 id="business_name"
@@ -287,36 +625,27 @@ $businessTypes = [
                 maxlength="150"
                 required
             >
-
         </div>
 
         <div class="form-group">
-
             <label for="business_type">Business Type</label>
-
             <select id="business_type" name="business_type">
-
                 <option value="">Select Business Type</option>
 
                 <?php foreach ($businessTypes as $type): ?>
-
                     <option
                         value="<?php echo e($type); ?>"
                         <?php echo $businessType === $type ? 'selected' : ''; ?>
                     >
                         <?php echo e($type); ?>
                     </option>
-
                 <?php endforeach; ?>
 
             </select>
-
         </div>
 
         <div class="form-group">
-
             <label for="phone">Business Phone Number</label>
-
             <input
                 type="tel"
                 id="phone"
@@ -325,13 +654,10 @@ $businessTypes = [
                 placeholder="e.g. 0712345678"
                 maxlength="30"
             >
-
         </div>
 
         <div class="form-group">
-
             <label for="email">Business Email</label>
-
             <input
                 type="email"
                 id="email"
@@ -340,13 +666,10 @@ $businessTypes = [
                 placeholder="business@example.com"
                 maxlength="150"
             >
-
         </div>
 
         <div class="form-group">
-
             <label for="location">Business Location</label>
-
             <input
                 type="text"
                 id="location"
@@ -355,11 +678,152 @@ $businessTypes = [
                 placeholder="e.g. Chuka, Kenya"
                 maxlength="150"
             >
+        </div>
+
+        <div class="settings-section">
+
+            <h3>Personalization</h3>
+
+            <p class="settings-section-description">
+                Customize how your BizTrack account looks.
+            </p>
+
+            <div class="form-group">
+                <label for="theme">Dashboard Appearance</label>
+
+                <select id="theme" name="theme">
+                    <option value="light" <?php echo $theme === 'light' ? 'selected' : ''; ?>>
+                        Light Mode
+                    </option>
+
+                    <option value="dark" <?php echo $theme === 'dark' ? 'selected' : ''; ?>>
+                        Dark Mode
+                    </option>
+                </select>
+
+                <span class="settings-hint">
+                    Your selected preference will be saved to your account.
+                </span>
+            </div>
+
+        </div>
+
+        <div class="settings-section">
+
+            <h3>Profile Picture</h3>
+
+            <p class="settings-section-description">
+                Upload a personal picture for your BizTrack account.
+            </p>
+
+            <?php if ($profilePicture): ?>
+                <img
+                    src="../<?php echo e($profilePicture); ?>"
+                    alt="Profile picture"
+                    class="image-preview round"
+                >
+            <?php endif; ?>
+
+            <div class="form-group">
+                <label for="profile_picture">Choose Profile Picture</label>
+
+                <input
+                    type="file"
+                    id="profile_picture"
+                    name="profile_picture"
+                    accept="image/jpeg,image/png,image/webp"
+                >
+
+                <span class="settings-hint">JPEG, PNG or WebP. Maximum 3 MB.</span>
+            </div>
+
+        </div>
+
+        <div class="settings-section">
+
+            <h3>Business Branding</h3>
+
+            <p class="settings-section-description">
+                Add your business logo and cover image.
+            </p>
+
+            <?php if ($businessLogo): ?>
+                <img
+                    src="../<?php echo e($businessLogo); ?>"
+                    alt="Business logo"
+                    class="image-preview"
+                >
+            <?php endif; ?>
+
+            <div class="form-group">
+                <label for="business_logo">Business Logo</label>
+
+                <input
+                    type="file"
+                    id="business_logo"
+                    name="business_logo"
+                    accept="image/jpeg,image/png,image/webp"
+                >
+
+                <span class="settings-hint">JPEG, PNG or WebP. Maximum 3 MB.</span>
+            </div>
+
+            <?php if ($coverImage): ?>
+                <img
+                    src="../<?php echo e($coverImage); ?>"
+                    alt="Business cover"
+                    class="image-preview cover-preview"
+                >
+            <?php endif; ?>
+
+            <div class="form-group">
+                <label for="cover_image">Business Cover Image</label>
+
+                <input
+                    type="file"
+                    id="cover_image"
+                    name="cover_image"
+                    accept="image/jpeg,image/png,image/webp"
+                >
+
+                <span class="settings-hint">JPEG, PNG or WebP. Maximum 3 MB.</span>
+            </div>
+
+        </div>
+
+        <div class="settings-section">
+
+            <h3>Dashboard Background</h3>
+
+            <p class="settings-section-description">
+                Choose an image to personalize your dashboard background.
+            </p>
+
+            <?php if ($dashboardBackground): ?>
+                <img
+                    src="../<?php echo e($dashboardBackground); ?>"
+                    alt="Dashboard background"
+                    class="image-preview cover-preview"
+                >
+            <?php endif; ?>
+
+            <div class="form-group">
+                <label for="dashboard_background">Choose Dashboard Background</label>
+
+                <input
+                    type="file"
+                    id="dashboard_background"
+                    name="dashboard_background"
+                    accept="image/jpeg,image/png,image/webp"
+                >
+
+                <span class="settings-hint">JPEG, PNG or WebP. Maximum 3 MB.</span>
+            </div>
 
         </div>
 
         <button type="submit" class="save-button">
-            Save Business Profile
+            Save All Settings
         </button>
 
     </form>

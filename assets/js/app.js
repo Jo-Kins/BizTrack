@@ -15,7 +15,102 @@ document.addEventListener('DOMContentLoaded', function () {
 
     let currentRequest = null;
 
-    // Convert a URL into a BizTrack page path.
+    // -------------------------------
+    // Theme management
+    // -------------------------------
+
+    function applyTheme(theme) {
+        const selectedTheme = theme === 'dark' ? 'dark' : 'light';
+        document.body.dataset.theme = selectedTheme;
+    }
+
+    function initializeTheme() {
+        const pageTheme = contentArea.dataset.theme;
+        const bodyTheme = document.body.dataset.theme;
+
+        applyTheme(pageTheme || bodyTheme || 'light');
+    }
+
+    // -------------------------------
+    // Image previews
+    // -------------------------------
+
+    function initializeImagePreviews() {
+        const imageInputs = contentArea.querySelectorAll(
+            'input[type="file"][accept*="image"]'
+        );
+
+        imageInputs.forEach(input => {
+            if (input.dataset.previewInitialized === 'true') {
+                return;
+            }
+
+            input.dataset.previewInitialized = 'true';
+
+            input.addEventListener('change', function () {
+                let preview = input.parentElement.querySelector(
+                    '[data-upload-preview]'
+                );
+
+                if (!preview) {
+                    preview = document.createElement('img');
+                    preview.dataset.uploadPreview = 'true';
+                    preview.alt = 'Selected image preview';
+                    preview.style.width = '120px';
+                    preview.style.height = '120px';
+                    preview.style.objectFit = 'cover';
+                    preview.style.borderRadius = '10px';
+                    preview.style.marginTop = '10px';
+
+                    input.insertAdjacentElement('afterend', preview);
+                }
+
+                if (input.dataset.previewUrl) {
+                    URL.revokeObjectURL(input.dataset.previewUrl);
+                    delete input.dataset.previewUrl;
+                }
+
+                const file = input.files && input.files[0];
+
+                if (!file) {
+                    preview.removeAttribute('src');
+                    preview.style.display = 'none';
+                    return;
+                }
+
+                const allowedTypes = [
+                    'image/jpeg',
+                    'image/png',
+                    'image/webp'
+                ];
+
+                if (!allowedTypes.includes(file.type)) {
+                    alert('Please select a JPEG, PNG or WebP image.');
+                    input.value = '';
+                    preview.style.display = 'none';
+                    return;
+                }
+
+                if (file.size > 3 * 1024 * 1024) {
+                    alert('The selected image must not exceed 3 MB.');
+                    input.value = '';
+                    preview.style.display = 'none';
+                    return;
+                }
+
+                const previewUrl = URL.createObjectURL(file);
+
+                input.dataset.previewUrl = previewUrl;
+                preview.src = previewUrl;
+                preview.style.display = 'block';
+            });
+        });
+    }
+
+    // -------------------------------
+    // Navigation helpers
+    // -------------------------------
+
     function getPagePath(url) {
         const target = new URL(url, window.location.href);
         return target.pathname.replace(/^\/biztrack\//, '');
@@ -25,7 +120,6 @@ document.addEventListener('DOMContentLoaded', function () {
         return allowedPages.includes(getPagePath(url));
     }
 
-    // Update the active sidebar link.
     function updateActiveLink(url) {
         const target = new URL(url, window.location.href);
 
@@ -40,7 +134,10 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Load Chart.js only when Reports needs it.
+    // -------------------------------
+    // Reports charts
+    // -------------------------------
+
     function loadChartLibrary() {
         return new Promise((resolve, reject) => {
             if (window.Chart) {
@@ -72,7 +169,6 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Destroy previous charts before creating new ones.
     function destroyReportCharts() {
         if (!window.bizTrackCharts) return;
 
@@ -85,7 +181,6 @@ document.addEventListener('DOMContentLoaded', function () {
         window.bizTrackCharts = {};
     }
 
-    // Initialize the Reports charts after its content is loaded.
     async function initializeReports() {
         const dataElement = document.getElementById(
             'biztrack-report-chart-data'
@@ -103,6 +198,12 @@ document.addEventListener('DOMContentLoaded', function () {
             const canvases = contentArea.querySelectorAll('canvas');
 
             window.bizTrackCharts = {};
+
+            const isDark = document.body.dataset.theme === 'dark';
+
+            const textColor = isDark ? '#e7edf7' : '#263449';
+            const mutedColor = isDark ? '#a4b2c5' : '#718096';
+            const gridColor = isDark ? '#34445a' : '#e5eaf2';
 
             const configurations = [
                 {
@@ -158,7 +259,32 @@ document.addEventListener('DOMContentLoaded', function () {
                     },
                     options: {
                         responsive: true,
-                        maintainAspectRatio: false
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                labels: {
+                                    color: textColor
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                ticks: {
+                                    color: mutedColor
+                                },
+                                grid: {
+                                    color: gridColor
+                                }
+                            },
+                            y: {
+                                ticks: {
+                                    color: mutedColor
+                                },
+                                grid: {
+                                    color: gridColor
+                                }
+                            }
+                        }
                     }
                 });
             });
@@ -168,13 +294,20 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Initialize content-specific features.
+    // -------------------------------
+    // Initialize page features
+    // -------------------------------
+
     async function initializePage() {
+        initializeImagePreviews();
+
         await initializeReports();
 
         const pdfButton = document.getElementById('downloadReportPdf');
 
-        if (pdfButton) {
+        if (pdfButton && !pdfButton.dataset.initialized) {
+            pdfButton.dataset.initialized = 'true';
+
             pdfButton.addEventListener('click', function () {
                 Object.values(window.bizTrackCharts || {}).forEach(chart => {
                     if (chart) {
@@ -187,7 +320,10 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Load a page or submit a form without refreshing the browser.
+    // -------------------------------
+    // SPA page loading
+    // -------------------------------
+
     async function loadPage(url, options = {}) {
         const target = new URL(url, window.location.href);
 
@@ -234,13 +370,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const newContent = pageDocument.querySelector('.main-content');
 
-            // A missing main section may mean the login page was returned.
             if (!newContent) {
                 window.location.href = response.url || target.href;
                 return;
             }
 
-            // Remove old chart instances before replacing content.
+            // Read theme before replacing page content.
+            const newTheme =
+                newContent.dataset.theme ||
+                pageDocument.body.dataset.theme;
+
+            if (newTheme) {
+                applyTheme(newTheme);
+            }
+
             destroyReportCharts();
 
             contentArea.innerHTML = newContent.innerHTML;
@@ -275,7 +418,10 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Sidebar navigation.
+    // -------------------------------
+    // Sidebar navigation
+    // -------------------------------
+
     document.addEventListener('click', function (event) {
         const link = event.target.closest('.sidebar nav a');
 
@@ -292,13 +438,25 @@ document.addEventListener('DOMContentLoaded', function () {
         loadPage(target.href);
     });
 
-    // Handle forms marked for SPA submission.
+    // -------------------------------
+    // Theme selection
+    // -------------------------------
+
+    document.addEventListener('change', function (event) {
+        if (event.target.id === 'theme') {
+            applyTheme(event.target.value);
+        }
+    });
+
+    // -------------------------------
+    // AJAX form submissions
+    // -------------------------------
+
     document.addEventListener('submit', function (event) {
         const form = event.target.closest('form[data-spa-form]');
 
         if (!form) return;
 
-        // Respect any existing inline confirmation or validation.
         if (event.defaultPrevented) return;
 
         event.preventDefault();
@@ -346,13 +504,20 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    // Browser back and forward buttons.
+    // -------------------------------
+    // Browser back and forward
+    // -------------------------------
+
     window.addEventListener('popstate', function () {
         loadPage(window.location.href, {
             updateHistory: false
         });
     });
 
-    // Initialize the current page.
+    // -------------------------------
+    // Start BizTrack
+    // -------------------------------
+
+    initializeTheme();
     initializePage();
 });
