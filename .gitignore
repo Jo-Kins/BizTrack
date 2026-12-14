@@ -10,3 +10,6 @@ Thumbs.db
 
 # Editor settings
 .vscode/
+
+# Ignore private user-uploaded images
+/uploads/users/
