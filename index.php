@@ -30,7 +30,7 @@ $totalExpenses = $expenseQuery->fetchColumn();
 // Calculate balance
 $balance = $totalIncome - $totalExpenses;
 
-// Get recent transactions for the logged-in user
+// Get recent transactions
 $transactionQuery = $pdo->prepare("
     SELECT *
     FROM transactions
@@ -52,6 +52,7 @@ function money($amount) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BizTrack | Dashboard</title>
+
     <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
@@ -59,6 +60,7 @@ function money($amount) {
 <div class="container">
 
     <aside class="sidebar">
+
         <div class="logo">Biz<span>Track</span></div>
 
         <nav>
@@ -66,15 +68,17 @@ function money($amount) {
             <a href="pages/income.php">Income</a>
             <a href="pages/expenses.php">Expenses</a>
             <a href="pages/transactions.php">Transactions</a>
-            <a href="#">Reports</a>
-            <a href="#">Settings</a>
+            <a href="pages/reports.php">Reports</a>
+            <a href="pages/settings.php">Settings</a>
             <a href="logout.php">Logout</a>
         </nav>
+
     </aside>
 
     <main class="main-content">
 
         <header class="header">
+
             <div>
                 <h1>Dashboard</h1>
                 <p>Welcome to your business financial overview.</p>
@@ -85,6 +89,7 @@ function money($amount) {
                     <?php echo e($_SESSION['user_name'] ?? 'BizTrack User'); ?>
                 </strong>
             </div>
+
         </header>
 
         <section class="cards">
@@ -117,6 +122,7 @@ function money($amount) {
             <h2>Recent Transactions</h2>
 
             <table>
+
                 <thead>
                     <tr>
                         <th>Date</th>
@@ -134,6 +140,7 @@ function money($amount) {
                     <?php foreach ($transactions as $transaction): ?>
 
                         <tr>
+
                             <td>
                                 <?php echo e($transaction['transaction_date']); ?>
                             </td>
@@ -153,6 +160,7 @@ function money($amount) {
                             <td class="<?php echo $transaction['transaction_type'] === 'income' ? 'income' : 'expense'; ?>">
                                 <?php echo money($transaction['amount']); ?>
                             </td>
+
                         </tr>
 
                     <?php endforeach; ?>
@@ -166,6 +174,7 @@ function money($amount) {
                 <?php endif; ?>
 
                 </tbody>
+
             </table>
 
         </section>
@@ -173,6 +182,8 @@ function money($amount) {
     </main>
 
 </div>
+
+<script src="assets/js/app.js"></script>
 
 </body>
 </html>

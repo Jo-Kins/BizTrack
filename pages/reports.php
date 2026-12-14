@@ -7,6 +7,9 @@ require_once __DIR__ . '/../config/database.php';
 
 $userId = current_user_id();
 
+$isAjax = isset($_SERVER['HTTP_X_REQUESTED_WITH'])
+    && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+
 $today = date('Y-m-d');
 $currentMonth = date('Y-m');
 
@@ -28,7 +31,7 @@ function biztrack_valid_date($date): bool
     );
 }
 
-function report_money($amount)
+function report_money($amount): string
 {
     return 'KSh ' . number_format((float)$amount, 2);
 }
@@ -208,23 +211,53 @@ $reportTitle = $reportType === 'monthly'
 
 $userName = $_SESSION['user_name'] ?? 'BizTrack User';
 
+// Store chart data inside the main content.
+// The SPA JavaScript will read this data and create the charts.
+$chartData = [
+    'incomeExpenseLabels' => $incomeExpenseLabels,
+    'incomeExpenseData' => $incomeExpenseData,
+    'categoryLabels' => $categoryLabels,
+    'categoryData' => $categoryData,
+    'monthlyLabels' => $monthlyChartLabels,
+    'monthlyIncome' => $monthlyIncomeData,
+    'monthlyExpenses' => $monthlyExpenseData
+];
+
 ?>
+
+<?php if (!$isAjax): ?>
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BizTrack | Financial Reports</title>
+    <link rel="stylesheet" href="../assets/css/style.css">
+</head>
 
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<body>
 
-<title>BizTrack | Financial Reports</title>
+<div class="container">
 
-<link rel="stylesheet" href="../assets/css/style.css">
+<aside class="sidebar">
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <div class="logo">Biz<span>Track</span></div>
+
+    <nav>
+        <a href="../index.php">Dashboard</a>
+        <a href="income.php">Income</a>
+        <a href="expenses.php">Expenses</a>
+        <a href="transactions.php">Transactions</a>
+        <a href="reports.php" class="active">Reports</a>
+        <a href="settings.php">Settings</a>
+    </nav>
+
+</aside>
+<?php endif; ?>
+
+<main class="main-content" data-report-page>
 
 <style>
-
 .report-section {
     background: white;
     padding: 22px;
@@ -372,7 +405,6 @@ $userName = $_SESSION['user_name'] ?? 'BizTrack User';
 }
 
 @media(max-width: 600px) {
-
     .report-form {
         flex-direction: column;
         align-items: stretch;
@@ -392,7 +424,6 @@ $userName = $_SESSION['user_name'] ?? 'BizTrack User';
 }
 
 /* PDF / PRINT STYLING */
-
 @media print {
 
     @page {
@@ -462,427 +493,239 @@ $userName = $_SESSION['user_name'] ?? 'BizTrack User';
         text-decoration: none;
         color: black;
     }
-
 }
-
 </style>
 
-</head>
-
-<body>
-
-<div class="container">
-
-<aside class="sidebar">
-
-<div class="logo">Biz<span>Track</span></div>
-
-<nav>
-<a href="../index.php">Dashboard</a>
-<a href="income.php">Income</a>
-<a href="expenses.php">Expenses</a>
-<a href="transactions.php">Transactions</a>
-<a href="reports.php" class="active">Reports</a>
-<a href="#">Settings</a>
-</nav>
-
-</aside>
-
-<main class="main-content">
-
 <header class="header">
+    <div>
+        <h1>Financial Reports</h1>
+        <p>Analyze your business financial performance.</p>
+    </div>
 
-<div>
-<h1>Financial Reports</h1>
-<p>Analyze your business financial performance.</p>
-</div>
-
-<div>
-<strong><?php echo e($userName); ?></strong>
-|
-<a href="../logout.php">Logout</a>
-</div>
-
+    <div>
+        <strong><?php echo e($userName); ?></strong>
+        |
+        <a href="../logout.php">Logout</a>
+    </div>
 </header>
 
 <?php if ($message): ?>
-<p class="report-message"><?php echo e($message); ?></p>
+    <p class="report-message"><?php echo e($message); ?></p>
 <?php endif; ?>
 
 <!-- PDF REPORT HEADING -->
-
 <div class="report-heading">
-
-<h1>BizTrack</h1>
-
-<h2><?php echo e($reportTitle); ?></h2>
-
-<p>Business Financial Management System</p>
-
-<p>Prepared for: <?php echo e($userName); ?></p>
-
-<p>
-Reporting period:
-<?php echo e($startDate); ?>
-to
-<?php echo e($endDate); ?>
-</p>
-
-<p>Generated on: <?php echo date('d M Y'); ?></p>
-
+    <h1>BizTrack</h1>
+    <h2><?php echo e($reportTitle); ?></h2>
+    <p>Business Financial Management System</p>
+    <p>Prepared for: <?php echo e($userName); ?></p>
+    <p>
+        Reporting period:
+        <?php echo e($startDate); ?>
+        to
+        <?php echo e($endDate); ?>
+    </p>
+    <p>Generated on: <?php echo date('d M Y'); ?></p>
 </div>
 
 <!-- PDF DOWNLOAD BUTTON -->
-
-<button type="button" class="pdf-button" onclick="downloadPDF()">
-Download PDF Report
+<button
+    type="button"
+    class="pdf-button"
+    id="downloadReportPdf"
+>
+    Download PDF Report
 </button>
 
 <!-- MONTHLY REPORT -->
-
 <section class="report-section">
+    <h2>Monthly Report</h2>
 
-<h2>Monthly Report</h2>
+    <form
+        method="GET"
+        action="reports.php"
+        class="report-form"
+        data-spa-form
+    >
+        <input type="hidden" name="report_type" value="monthly">
 
-<form method="GET" class="report-form">
+        <div class="form-group">
+            <label for="month">Select Month</label>
 
-<input type="hidden" name="report_type" value="monthly">
+            <input
+                type="month"
+                id="month"
+                name="month"
+                value="<?php echo e($selectedMonth); ?>"
+                required
+            >
+        </div>
 
-<div class="form-group">
-
-<label for="month">Select Month</label>
-
-<input
-type="month"
-id="month"
-name="month"
-value="<?php echo e($selectedMonth); ?>"
-required
->
-
-</div>
-
-<button type="submit">Generate Monthly Report</button>
-
-</form>
-
+        <button type="submit">Generate Monthly Report</button>
+    </form>
 </section>
 
 <!-- CUSTOM DATE RANGE -->
-
 <section class="report-section">
+    <h2>Custom Date-Range Report</h2>
 
-<h2>Custom Date-Range Report</h2>
+    <form
+        method="GET"
+        action="reports.php"
+        class="report-form"
+        data-spa-form
+    >
+        <input type="hidden" name="report_type" value="custom">
 
-<form method="GET" class="report-form">
+        <div class="form-group">
+            <label for="start_date">Start Date</label>
 
-<input type="hidden" name="report_type" value="custom">
+            <input
+                type="date"
+                id="start_date"
+                name="start_date"
+                value="<?php echo e($customStart); ?>"
+                required
+            >
+        </div>
 
-<div class="form-group">
+        <div class="form-group">
+            <label for="end_date">End Date</label>
 
-<label for="start_date">Start Date</label>
+            <input
+                type="date"
+                id="end_date"
+                name="end_date"
+                value="<?php echo e($customEnd); ?>"
+                required
+            >
+        </div>
 
-<input
-type="date"
-id="start_date"
-name="start_date"
-value="<?php echo e($customStart); ?>"
-required
->
-
-</div>
-
-<div class="form-group">
-
-<label for="end_date">End Date</label>
-
-<input
-type="date"
-id="end_date"
-name="end_date"
-value="<?php echo e($customEnd); ?>"
-required
->
-
-</div>
-
-<button type="submit">Generate Custom Report</button>
-
-</form>
-
+        <button type="submit">Generate Custom Report</button>
+    </form>
 </section>
 
 <!-- FINANCIAL SUMMARY -->
-
 <section>
+    <h2>Report Summary</h2>
 
-<h2>Report Summary</h2>
+    <p class="period-label">
+        Reporting period:
+        <?php echo e($startDate); ?>
+        to
+        <?php echo e($endDate); ?>
+    </p>
 
-<p class="period-label">
-Reporting period:
-<?php echo e($startDate); ?>
-to
-<?php echo e($endDate); ?>
-</p>
+    <div class="report-cards">
 
-<div class="report-cards">
+        <div class="report-card">
+            <p>Total Income</p>
+            <h2 class="income-value">
+                <?php echo report_money($totalIncome); ?>
+            </h2>
+        </div>
 
-<div class="report-card">
-<p>Total Income</p>
-<h2 class="income-value">
-<?php echo report_money($totalIncome); ?>
-</h2>
-</div>
+        <div class="report-card">
+            <p>Total Expenses</p>
+            <h2 class="expense-value">
+                <?php echo report_money($totalExpenses); ?>
+            </h2>
+        </div>
 
-<div class="report-card">
-<p>Total Expenses</p>
-<h2 class="expense-value">
-<?php echo report_money($totalExpenses); ?>
-</h2>
-</div>
+        <div class="report-card">
+            <p>Net Profit / Loss</p>
+            <h2 class="<?php echo $balance >= 0 ? 'profit-value' : 'expense-value'; ?>">
+                <?php echo report_money($balance); ?>
+            </h2>
+        </div>
 
-<div class="report-card">
-<p>Net Profit / Loss</p>
-<h2 class="<?php echo $balance >= 0 ? 'profit-value' : 'expense-value'; ?>">
-<?php echo report_money($balance); ?>
-</h2>
-</div>
+        <div class="report-card">
+            <p>Number of Transactions</p>
+            <h2><?php echo number_format($transactionCount); ?></h2>
+        </div>
 
-<div class="report-card">
-<p>Number of Transactions</p>
-<h2><?php echo number_format($transactionCount); ?></h2>
-</div>
-
-</div>
-
+    </div>
 </section>
 
 <!-- FINANCIAL CHARTS -->
-
 <h2>Financial Charts</h2>
 
 <div class="charts-grid">
 
-<div class="chart-card">
+    <div class="chart-card">
+        <h2>Income vs Expenses</h2>
 
-<h2>Income vs Expenses</h2>
+        <div class="chart-container">
+            <canvas id="incomeExpenseChart"></canvas>
+        </div>
+    </div>
 
-<div class="chart-container">
-<canvas id="incomeExpenseChart"></canvas>
-</div>
+    <div class="chart-card">
+        <h2>Expenses by Category</h2>
 
-</div>
+        <div class="chart-container">
+            <canvas id="expenseCategoryChart"></canvas>
+        </div>
 
-<div class="chart-card">
+        <?php if (count($expenseCategories) === 0): ?>
+            <p class="empty-report">
+                No expense categories available for this period.
+            </p>
+        <?php endif; ?>
+    </div>
 
-<h2>Expenses by Category</h2>
+    <div class="chart-card">
+        <h2>Monthly Financial Performance</h2>
 
-<div class="chart-container">
-<canvas id="expenseCategoryChart"></canvas>
-</div>
-
-<?php if (count($expenseCategories) === 0): ?>
-<p class="empty-report">
-No expense categories available for this period.
-</p>
-<?php endif; ?>
-
-</div>
-
-<div class="chart-card">
-
-<h2>Monthly Financial Performance</h2>
-
-<div class="chart-container">
-<canvas id="monthlyPerformanceChart"></canvas>
-</div>
-
-</div>
+        <div class="chart-container">
+            <canvas id="monthlyPerformanceChart"></canvas>
+        </div>
+    </div>
 
 </div>
 
 <!-- EXPENSE BREAKDOWN -->
-
 <section class="report-section">
+    <h2>Expenses by Category</h2>
 
-<h2>Expenses by Category</h2>
+    <?php if (count($expenseCategories) > 0): ?>
 
-<?php if (count($expenseCategories) > 0): ?>
+        <?php foreach ($expenseCategories as $category): ?>
 
-<?php foreach ($expenseCategories as $category): ?>
+            <div class="category-row">
+                <strong><?php echo e($category['category']); ?></strong>
 
-<div class="category-row">
+                <span class="expense-value">
+                    <?php echo report_money($category['category_total']); ?>
+                </span>
+            </div>
 
-<strong><?php echo e($category['category']); ?></strong>
+        <?php endforeach; ?>
 
-<span class="expense-value">
-<?php echo report_money($category['category_total']); ?>
-</span>
+    <?php else: ?>
 
-</div>
+        <p class="empty-report">
+            No expenses recorded during this reporting period.
+        </p>
 
-<?php endforeach; ?>
-
-<?php else: ?>
-
-<p class="empty-report">
-No expenses recorded during this reporting period.
-</p>
-
-<?php endif; ?>
-
+    <?php endif; ?>
 </section>
+
+<!-- Chart information for the SPA JavaScript -->
+<script type="application/json" id="biztrack-report-chart-data"><?php
+echo json_encode(
+    $chartData,
+    JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT
+);
+?></script>
 
 </main>
 
+<?php if (!$isAjax): ?>
 </div>
 
-<script>
-
-// Chart data from PHP
-
-const incomeExpenseLabels = <?php echo json_encode($incomeExpenseLabels); ?>;
-const incomeExpenseData = <?php echo json_encode($incomeExpenseData); ?>;
-
-const categoryLabels = <?php echo json_encode($categoryLabels); ?>;
-const categoryData = <?php echo json_encode($categoryData); ?>;
-
-const monthlyLabels = <?php echo json_encode($monthlyChartLabels); ?>;
-const monthlyIncome = <?php echo json_encode($monthlyIncomeData); ?>;
-const monthlyExpenses = <?php echo json_encode($monthlyExpenseData); ?>;
-
-// Income vs Expenses Chart
-
-const incomeExpenseChart = new Chart(
-    document.getElementById('incomeExpenseChart'),
-    {
-        type: 'bar',
-
-        data: {
-            labels: incomeExpenseLabels,
-
-            datasets: [{
-                label: 'Amount (KSh)',
-                data: incomeExpenseData,
-                backgroundColor: ['#16a36a', '#e05252'],
-                borderRadius: 6
-            }]
-        },
-
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-
-            scales: {
-                y: {
-                    beginAtZero: true
-                }
-            },
-
-            plugins: {
-                legend: {
-                    display: false
-                }
-            }
-        }
-    }
-);
-
-// Expenses by Category Chart
-
-const expenseCategoryChart = new Chart(
-    document.getElementById('expenseCategoryChart'),
-    {
-        type: 'doughnut',
-
-        data: {
-            labels: categoryLabels,
-
-            datasets: [{
-                data: categoryData,
-                backgroundColor: [
-                    '#2368c4',
-                    '#16a36a',
-                    '#e05252',
-                    '#f0a43c',
-                    '#8b5cf6',
-                    '#06b6d4',
-                    '#ec4899',
-                    '#64748b'
-                ]
-            }]
-        },
-
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-
-            plugins: {
-                legend: {
-                    position: 'bottom'
-                }
-            }
-        }
-    }
-);
-
-// Monthly Performance Chart
-
-const monthlyPerformanceChart = new Chart(
-    document.getElementById('monthlyPerformanceChart'),
-    {
-        type: 'line',
-
-        data: {
-            labels: monthlyLabels,
-
-            datasets: [
-                {
-                    label: 'Income',
-                    data: monthlyIncome,
-                    borderColor: '#16a36a',
-                    backgroundColor: 'rgba(22, 163, 106, 0.1)',
-                    tension: 0.3,
-                    fill: false
-                },
-
-                {
-                    label: 'Expenses',
-                    data: monthlyExpenses,
-                    borderColor: '#e05252',
-                    backgroundColor: 'rgba(224, 82, 82, 0.1)',
-                    tension: 0.3,
-                    fill: false
-                }
-            ]
-        },
-
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-
-            scales: {
-                y: {
-                    beginAtZero: true
-                }
-            }
-        }
-    }
-);
-
-// Download PDF using the browser print function
-
-function downloadPDF() {
-
-    // Ensure charts are resized before printing
-    incomeExpenseChart.resize();
-    expenseCategoryChart.resize();
-    monthlyPerformanceChart.resize();
-
-    window.print();
-}
-
-</script>
+<script src="../assets/js/app.js"></script>
 
 </body>
 </html>
+<?php endif; ?>
