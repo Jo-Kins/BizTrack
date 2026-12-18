@@ -4,10 +4,16 @@ require_once __DIR__ . '/config/auth.php';
 require_login();
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/categories.php';
 
 $userId = current_user_id();
 
-// Get user details
+/*
+|--------------------------------------------------------------------------
+| User and business information
+|--------------------------------------------------------------------------
+*/
+
 $userQuery = $pdo->prepare("
     SELECT name, profile_picture, theme
     FROM users
@@ -24,7 +30,6 @@ if (!in_array($theme, ['light', 'dark'], true)) {
     $theme = 'light';
 }
 
-// Get business details and uploaded images
 $businessQuery = $pdo->prepare("
     SELECT business_name, business_logo, cover_image, dashboard_background
     FROM business_profiles
@@ -39,7 +44,12 @@ $businessLogo = $business['business_logo'] ?? null;
 $coverImage = $business['cover_image'] ?? null;
 $dashboardBackground = $business['dashboard_background'] ?? null;
 
-// Calculate total income
+/*
+|--------------------------------------------------------------------------
+| Financial totals
+|--------------------------------------------------------------------------
+*/
+
 $incomeQuery = $pdo->prepare("
     SELECT COALESCE(SUM(amount), 0)
     FROM transactions
@@ -47,9 +57,8 @@ $incomeQuery = $pdo->prepare("
     AND user_id = ?
 ");
 $incomeQuery->execute([$userId]);
-$totalIncome = $incomeQuery->fetchColumn();
+$totalIncome = (float) $incomeQuery->fetchColumn();
 
-// Calculate total expenses
 $expenseQuery = $pdo->prepare("
     SELECT COALESCE(SUM(amount), 0)
     FROM transactions
@@ -57,12 +66,76 @@ $expenseQuery = $pdo->prepare("
     AND user_id = ?
 ");
 $expenseQuery->execute([$userId]);
-$totalExpenses = $expenseQuery->fetchColumn();
+$totalExpenses = (float) $expenseQuery->fetchColumn();
 
-// Calculate balance
 $balance = $totalIncome - $totalExpenses;
 
-// Get recent transactions
+/*
+|--------------------------------------------------------------------------
+| Monthly financial summaries for the current year
+|--------------------------------------------------------------------------
+*/
+
+$currentYear = (int) date('Y');
+
+$monthNames = [
+    1 => 'January',
+    2 => 'February',
+    3 => 'March',
+    4 => 'April',
+    5 => 'May',
+    6 => 'June',
+    7 => 'July',
+    8 => 'August',
+    9 => 'September',
+    10 => 'October',
+    11 => 'November',
+    12 => 'December'
+];
+
+$monthlyIncome = array_fill(1, 12, 0);
+$monthlyExpenses = array_fill(1, 12, 0);
+
+$monthlyQuery = $pdo->prepare("
+    SELECT
+        MONTH(transaction_date) AS month_number,
+        transaction_type,
+        SUM(amount) AS total
+    FROM transactions
+    WHERE user_id = ?
+    AND YEAR(transaction_date) = ?
+    GROUP BY MONTH(transaction_date), transaction_type
+    ORDER BY month_number
+");
+
+$monthlyQuery->execute([$userId, $currentYear]);
+$monthlyResults = $monthlyQuery->fetchAll(PDO::FETCH_ASSOC);
+
+foreach ($monthlyResults as $row) {
+    $monthNumber = (int) $row['month_number'];
+    $amount = (float) $row['total'];
+
+    if ($monthNumber >= 1 && $monthNumber <= 12) {
+        if ($row['transaction_type'] === 'income') {
+            $monthlyIncome[$monthNumber] = $amount;
+        } elseif ($row['transaction_type'] === 'expense') {
+            $monthlyExpenses[$monthNumber] = $amount;
+        }
+    }
+}
+
+$chartMaximum = max(
+    1,
+    max($monthlyIncome),
+    max($monthlyExpenses)
+);
+
+/*
+|--------------------------------------------------------------------------
+| Recent transactions
+|--------------------------------------------------------------------------
+*/
+
 $transactionQuery = $pdo->prepare("
     SELECT *
     FROM transactions
@@ -70,14 +143,27 @@ $transactionQuery = $pdo->prepare("
     ORDER BY transaction_date DESC, id DESC
     LIMIT 10
 ");
+
 $transactionQuery->execute([$userId]);
 $transactions = $transactionQuery->fetchAll(PDO::FETCH_ASSOC);
 
-function money($amount) {
-    return 'KSh ' . number_format((float)$amount, 2);
+/*
+|--------------------------------------------------------------------------
+| Display helpers
+|--------------------------------------------------------------------------
+*/
+
+function dashboard_money($amount): string
+{
+    return 'KSh ' . number_format((float) $amount, 2);
 }
 
-// Dashboard background styling
+/*
+|--------------------------------------------------------------------------
+| Custom dashboard background
+|--------------------------------------------------------------------------
+*/
+
 $backgroundStyle = '';
 
 if (!empty($dashboardBackground)) {
@@ -87,7 +173,18 @@ if (!empty($dashboardBackground)) {
         $overlay = 'linear-gradient(rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.88))';
     }
 
-    $backgroundStyle = 'background-image: ' . $overlay . ', url("' . e($dashboardBackground) . '"); background-size: cover; background-position: center; background-attachment: fixed;';
+    $backgroundStyle = 'background-image: ' . $overlay .
+        ', url("' . e($dashboardBackground) . '");' .
+        'background-size: cover;' .
+        'background-position: center;' .
+        'background-attachment: fixed;';
+}
+
+$coverStyle = '';
+
+if (!empty($coverImage)) {
+    $coverStyle = "background-image: linear-gradient(90deg, rgba(0,0,0,.72), rgba(0,0,0,.12)), url('" .
+        e($coverImage) . "');";
 }
 ?>
 
@@ -95,71 +192,480 @@ if (!empty($dashboardBackground)) {
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>BizTrack | Dashboard</title>
+<title>BizTrack | Dashboard</title>
 
-    <link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/style.css">
 
-    <style>
-        .dashboard-cover {
-            width: 100%;
-            min-height: 175px;
-            margin: 20px 0;
-            border-radius: 16px;
-            overflow: hidden;
-            display: flex;
-            align-items: flex-end;
-            background: linear-gradient(120deg, #164e91, #3989d8, #72b7ed);
-            background-size: cover;
-            background-position: center;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-        }
+<style>
+/* =========================================================
+   DASHBOARD PREMIUM DESIGN
+========================================================= */
 
-        .dashboard-cover-content {
-            width: 100%;
-            padding: 24px;
-            color: white;
-            background: linear-gradient(transparent, rgba(0, 0, 0, 0.65));
-        }
+.dashboard-background-content {
+    min-height: 100%;
+    padding-bottom: 35px;
+}
 
-        .dashboard-cover-content h2 {
-            margin: 0 0 6px;
-            color: white;
-            font-size: 25px;
-        }
+.dashboard-welcome {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+}
 
-        .dashboard-cover-content p {
-            margin: 0;
-            color: white;
-            opacity: 0.95;
-        }
+.dashboard-user {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
 
-        .dashboard-background-content {
-            min-height: 100%;
-        }
+.dashboard-user img,
+.dashboard-avatar {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--primary);
+}
 
-        @media (max-width: 600px) {
-            .dashboard-cover {
-                min-height: 135px;
-            }
+.dashboard-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--primary);
+    color: white;
+    font-weight: 700;
+    font-size: 20px;
+}
 
-            .dashboard-cover-content {
-                padding: 18px;
-            }
+.dashboard-user-name {
+    color: var(--text);
+    font-weight: 700;
+}
 
-            .dashboard-cover-content h2 {
-                font-size: 20px;
-            }
-        }
-    </style>
+.dashboard-user-role {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 3px;
+}
+
+.dashboard-cover {
+    width: 100%;
+    min-height: 180px;
+    margin: 25px 0;
+    border-radius: 18px;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    background: linear-gradient(120deg, #164e91, #3989d8, #72b7ed);
+    background-size: cover;
+    background-position: center;
+    box-shadow: 0 10px 28px rgba(0,0,0,.13);
+}
+
+.dashboard-cover-content {
+    width: 100%;
+    padding: 25px;
+    color: white;
+    background: linear-gradient(transparent, rgba(0,0,0,.7));
+}
+
+.dashboard-cover-content h2 {
+    color: white;
+    font-size: 26px;
+    margin: 0 0 7px;
+}
+
+.dashboard-cover-content p {
+    color: white;
+    margin: 0;
+    opacity: .95;
+}
+
+/* =========================================================
+   FINANCIAL SUMMARY CARDS
+========================================================= */
+
+.dashboard-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    margin: 25px 0;
+}
+
+.dashboard-stat-card {
+    position: relative;
+    overflow: hidden;
+    padding: 23px;
+    border-radius: 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    min-height: 155px;
+}
+
+.dashboard-stat-card::after {
+    content: "";
+    position: absolute;
+    width: 120px;
+    height: 120px;
+    right: -35px;
+    bottom: -50px;
+    border-radius: 50%;
+    background: var(--stat-glow);
+    opacity: .12;
+}
+
+.dashboard-stat-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.dashboard-stat-label {
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.dashboard-stat-icon {
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 13px;
+    font-size: 21px;
+    background: var(--stat-glow);
+}
+
+.dashboard-stat-value {
+    font-size: clamp(20px, 2.3vw, 27px);
+    font-weight: 800;
+    margin-top: 19px;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.dashboard-stat-note {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 7px;
+}
+
+.stat-income {
+    --stat-glow: #16a36a;
+}
+
+.stat-expense {
+    --stat-glow: #e45b67;
+}
+
+.stat-balance {
+    --stat-glow: #3989e8;
+}
+
+.stat-income .dashboard-stat-value {
+    color: #16a36a;
+}
+
+.stat-expense .dashboard-stat-value {
+    color: #e45b67;
+}
+
+.stat-balance .dashboard-stat-value {
+    color: var(--primary);
+}
+
+/* =========================================================
+   MONTHLY CHART
+========================================================= */
+
+.dashboard-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 23px;
+    box-shadow: var(--shadow);
+    margin: 25px 0;
+}
+
+.dashboard-panel-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.dashboard-panel-heading h2 {
+    color: var(--text);
+    font-size: 19px;
+    margin: 0;
+}
+
+.dashboard-panel-heading p {
+    color: var(--muted);
+    font-size: 12px;
+    margin: 5px 0 0;
+}
+
+.dashboard-chart-legend {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.chart-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.chart-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.chart-income-dot {
+    background: #16a36a;
+}
+
+.chart-expense-dot {
+    background: #e45b67;
+}
+
+.dashboard-month-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.dashboard-month-row {
+    display: grid;
+    grid-template-columns: 85px minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+}
+
+.dashboard-month-name {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.dashboard-month-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.dashboard-bar-track {
+    width: 100%;
+    height: 9px;
+    background: var(--surface-alt);
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+.dashboard-bar {
+    height: 100%;
+    min-width: 0;
+    border-radius: 20px;
+    transition: width .4s ease;
+}
+
+.dashboard-bar-income {
+    background: linear-gradient(90deg, #0d9660, #37c98b);
+}
+
+.dashboard-bar-expense {
+    background: linear-gradient(90deg, #dc4656, #fa8290);
+}
+
+.dashboard-month-values {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 3px;
+}
+
+.dashboard-empty-chart {
+    padding: 30px;
+    text-align: center;
+    color: var(--muted);
+    background: var(--surface-alt);
+    border-radius: 12px;
+}
+
+/* =========================================================
+   RECENT TRANSACTIONS
+========================================================= */
+
+.dashboard-transactions {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 23px;
+    box-shadow: var(--shadow);
+    margin: 25px 0;
+}
+
+.dashboard-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.dashboard-transactions table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 600px;
+}
+
+.dashboard-transactions th {
+    text-align: left;
+    padding: 14px 12px;
+    color: var(--muted);
+    font-size: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.dashboard-transactions td {
+    padding: 14px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-size: 13px;
+}
+
+.dashboard-transactions tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.dashboard-transactions tbody tr:hover {
+    background: var(--surface-alt);
+}
+
+.dashboard-type {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.dashboard-type-income {
+    color: #0d9660;
+    background: rgba(22,163,106,.12);
+}
+
+.dashboard-type-expense {
+    color: #dc4656;
+    background: rgba(228,91,103,.12);
+}
+
+.dashboard-amount-income {
+    color: #16a36a !important;
+    font-weight: 700;
+}
+
+.dashboard-amount-expense {
+    color: #e45b67 !important;
+    font-weight: 700;
+}
+
+.dashboard-empty-transactions {
+    padding: 30px;
+    text-align: center;
+    color: var(--muted);
+}
+
+.dashboard-empty-transactions p {
+    margin: 8px 0;
+}
+
+.dashboard-quick-link {
+    color: var(--primary);
+    font-weight: 700;
+    text-decoration: none;
+    font-size: 13px;
+}
+
+.dashboard-quick-link:hover {
+    text-decoration: underline;
+}
+
+/* =========================================================
+   RESPONSIVE DESIGN
+========================================================= */
+
+@media (max-width: 900px) {
+    .dashboard-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .dashboard-summary {
+        grid-template-columns: 1fr;
+        gap: 13px;
+    }
+
+    .dashboard-stat-card {
+        min-height: 130px;
+    }
+
+    .dashboard-cover {
+        min-height: 140px;
+    }
+
+    .dashboard-cover-content {
+        padding: 18px;
+    }
+
+    .dashboard-cover-content h2 {
+        font-size: 21px;
+    }
+
+    .dashboard-panel,
+    .dashboard-transactions {
+        padding: 16px;
+    }
+
+    .dashboard-month-row {
+        grid-template-columns: 65px minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .dashboard-month-name {
+        font-size: 11px;
+    }
+
+    .dashboard-month-values {
+        font-size: 10px;
+    }
+}
+</style>
 </head>
 
 <body data-theme="<?php echo e($theme); ?>">
 
 <div class="container">
 
+    <!-- SIDEBAR -->
     <aside class="sidebar">
 
         <div class="logo">Biz<span>Track</span></div>
@@ -176,6 +682,7 @@ if (!empty($dashboardBackground)) {
 
     </aside>
 
+    <!-- MAIN CONTENT -->
     <main
         class="main-content"
         data-theme="<?php echo e($theme); ?>"
@@ -184,18 +691,17 @@ if (!empty($dashboardBackground)) {
 
         <div class="dashboard-background-content">
 
-            <header class="header">
+            <!-- HEADER -->
+            <header class="header dashboard-welcome">
 
-                <div style="display:flex; align-items:center; gap:15px;">
+                <div style="display:flex;align-items:center;gap:15px;">
 
                     <?php if (!empty($businessLogo)): ?>
-
                         <img
                             src="<?php echo e($businessLogo); ?>"
                             alt="Business Logo"
-                            style="width:65px;height:65px;object-fit:cover;border-radius:12px;background:white;padding:4px;"
+                            style="width:60px;height:60px;object-fit:cover;border-radius:12px;background:white;padding:4px;"
                         >
-
                     <?php endif; ?>
 
                     <div>
@@ -205,138 +711,325 @@ if (!empty($dashboardBackground)) {
 
                 </div>
 
-                <div style="display:flex;align-items:center;gap:12px;">
+                <div class="dashboard-user">
 
                     <?php if (!empty($profilePicture)): ?>
 
                         <img
                             src="<?php echo e($profilePicture); ?>"
                             alt="Profile Picture"
-                            style="width:48px;height:48px;object-fit:cover;border-radius:50%;border:2px solid #2368c4;"
                         >
 
                     <?php else: ?>
 
-                        <div style="width:48px;height:48px;border-radius:50%;background:#2368c4;color:white;display:flex;align-items:center;justify-content:center;font-weight:bold;">
+                        <div class="dashboard-avatar">
                             <?php echo e(strtoupper(substr($userName, 0, 1))); ?>
                         </div>
 
                     <?php endif; ?>
 
                     <div>
-                        <strong><?php echo e($userName); ?></strong>
-                        <p style="font-size:12px;color:var(--muted);">
+                        <div class="dashboard-user-name">
+                            <?php echo e($userName); ?>
+                        </div>
+
+                        <div class="dashboard-user-role">
                             Business Owner
-                        </p>
+                        </div>
                     </div>
 
                 </div>
 
             </header>
 
-            <!-- Dashboard Cover Image -->
+            <!-- BUSINESS COVER -->
             <section
                 class="dashboard-cover"
-                <?php if (!empty($coverImage)): ?>
-                    style="background-image: url('<?php echo e($coverImage); ?>');"
-                <?php endif; ?>
+                style="<?php echo $coverStyle; ?>"
             >
 
                 <div class="dashboard-cover-content">
+
                     <h2><?php echo e($businessName); ?></h2>
-                    <p>Welcome to your business financial dashboard.</p>
+
+                    <p>
+                        Welcome to your business financial dashboard.
+                    </p>
+
                 </div>
 
             </section>
 
-            <!-- Financial Summary -->
-            <section class="cards">
+            <!-- FINANCIAL SUMMARY -->
+            <section class="dashboard-summary">
 
-                <div class="card">
-                    <p>Total Income</p>
-                    <h2 class="income">
-                        <?php echo money($totalIncome); ?>
-                    </h2>
+                <div class="dashboard-stat-card stat-income">
+
+                    <div class="dashboard-stat-top">
+                        <span class="dashboard-stat-label">
+                            Total Income
+                        </span>
+
+                        <span class="dashboard-stat-icon">
+                            ↗
+                        </span>
+                    </div>
+
+                    <div class="dashboard-stat-value">
+                        <?php echo dashboard_money($totalIncome); ?>
+                    </div>
+
+                    <div class="dashboard-stat-note">
+                        All recorded business income
+                    </div>
+
                 </div>
 
-                <div class="card">
-                    <p>Total Expenses</p>
-                    <h2 class="expense">
-                        <?php echo money($totalExpenses); ?>
-                    </h2>
+                <div class="dashboard-stat-card stat-expense">
+
+                    <div class="dashboard-stat-top">
+                        <span class="dashboard-stat-label">
+                            Total Expenses
+                        </span>
+
+                        <span class="dashboard-stat-icon">
+                            ↘
+                        </span>
+                    </div>
+
+                    <div class="dashboard-stat-value">
+                        <?php echo dashboard_money($totalExpenses); ?>
+                    </div>
+
+                    <div class="dashboard-stat-note">
+                        All recorded business expenses
+                    </div>
+
                 </div>
 
-                <div class="card">
-                    <p>Available Balance</p>
-                    <h2 class="balance">
-                        <?php echo money($balance); ?>
-                    </h2>
+                <div class="dashboard-stat-card stat-balance">
+
+                    <div class="dashboard-stat-top">
+                        <span class="dashboard-stat-label">
+                            Available Balance
+                        </span>
+
+                        <span class="dashboard-stat-icon">
+                            KSh
+                        </span>
+                    </div>
+
+                    <div class="dashboard-stat-value">
+                        <?php echo dashboard_money($balance); ?>
+                    </div>
+
+                    <div class="dashboard-stat-note">
+                        Income minus expenses
+                    </div>
+
                 </div>
 
             </section>
 
-            <!-- Recent Transactions -->
-            <section class="transactions">
+            <!-- MONTHLY FINANCIAL CHART -->
+            <section class="dashboard-panel">
 
-                <h2>Recent Transactions</h2>
+                <div class="dashboard-panel-heading">
 
-                <table>
+                    <div>
+                        <h2>Financial Overview</h2>
 
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Description</th>
-                            <th>Category</th>
-                            <th>Type</th>
-                            <th>Amount</th>
-                        </tr>
-                    </thead>
+                        <p>
+                            Monthly income and expenses for <?php echo $currentYear; ?>
+                        </p>
+                    </div>
 
-                    <tbody>
+                    <div class="dashboard-chart-legend">
 
-                    <?php if (count($transactions) > 0): ?>
+                        <span class="chart-legend-item">
+                            <span class="chart-dot chart-income-dot"></span>
+                            Income
+                        </span>
 
-                        <?php foreach ($transactions as $transaction): ?>
+                        <span class="chart-legend-item">
+                            <span class="chart-dot chart-expense-dot"></span>
+                            Expenses
+                        </span>
 
-                            <tr>
+                    </div>
 
-                                <td>
-                                    <?php echo e($transaction['transaction_date']); ?>
-                                </td>
+                </div>
 
-                                <td>
-                                    <?php echo e($transaction['description'] ?? ''); ?>
-                                </td>
+                <?php if (count($monthlyResults) > 0): ?>
 
-                                <td>
-                                    <?php echo e($transaction['category']); ?>
-                                </td>
+                    <div class="dashboard-month-list">
 
-                                <td>
-                                    <?php echo e(ucfirst($transaction['transaction_type'])); ?>
-                                </td>
+                        <?php foreach ($monthNames as $monthNumber => $monthName): ?>
 
-                                <td class="<?php echo $transaction['transaction_type'] === 'income' ? 'income' : 'expense'; ?>">
-                                    <?php echo money($transaction['amount']); ?>
-                                </td>
+                            <?php
+                            $incomeValue = $monthlyIncome[$monthNumber];
+                            $expenseValue = $monthlyExpenses[$monthNumber];
 
-                            </tr>
+                            $incomeWidth = ($incomeValue / $chartMaximum) * 100;
+                            $expenseWidth = ($expenseValue / $chartMaximum) * 100;
+                            ?>
+
+                            <div class="dashboard-month-row">
+
+                                <div class="dashboard-month-name">
+                                    <?php echo e(substr($monthName, 0, 3)); ?>
+                                </div>
+
+                                <div class="dashboard-month-bars">
+
+                                    <div class="dashboard-bar-track">
+                                        <div
+                                            class="dashboard-bar dashboard-bar-income"
+                                            style="width:<?php echo $incomeWidth; ?>%;"
+                                        ></div>
+                                    </div>
+
+                                    <div class="dashboard-bar-track">
+                                        <div
+                                            class="dashboard-bar dashboard-bar-expense"
+                                            style="width:<?php echo $expenseWidth; ?>%;"
+                                        ></div>
+                                    </div>
+
+                                    <div class="dashboard-month-values">
+                                        <span>
+                                            Income: <?php echo dashboard_money($incomeValue); ?>
+                                        </span>
+
+                                        <span>
+                                            Expenses: <?php echo dashboard_money($expenseValue); ?>
+                                        </span>
+                                    </div>
+
+                                </div>
+
+                            </div>
 
                         <?php endforeach; ?>
 
-                    <?php else: ?>
+                    </div>
 
-                        <tr>
-                            <td colspan="5">
-                                No transactions recorded yet.
-                            </td>
-                        </tr>
+                <?php else: ?>
 
-                    <?php endif; ?>
+                    <div class="dashboard-empty-chart">
+                        <p>No financial records found for <?php echo $currentYear; ?>.</p>
+                        <p>Start recording income and expenses to see your monthly chart.</p>
+                    </div>
 
-                    </tbody>
+                <?php endif; ?>
 
-                </table>
+            </section>
+
+            <!-- RECENT TRANSACTIONS -->
+            <section class="dashboard-transactions">
+
+                <div class="dashboard-panel-heading">
+
+                    <div>
+                        <h2>Recent Transactions</h2>
+
+                        <p>Your latest 10 financial records</p>
+                    </div>
+
+                    <a
+                        href="pages/transactions.php"
+                        class="dashboard-quick-link"
+                    >
+                        View All →
+                    </a>
+
+                </div>
+
+                <?php if (count($transactions) > 0): ?>
+
+                    <div class="dashboard-table-wrapper">
+
+                        <table>
+
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Description</th>
+                                    <th>Category</th>
+                                    <th>Type</th>
+                                    <th>Amount</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                <?php foreach ($transactions as $transaction): ?>
+
+                                    <?php
+                                    $isIncome = $transaction['transaction_type'] === 'income';
+                                    ?>
+
+                                    <tr>
+
+                                        <td>
+                                            <?php echo e($transaction['transaction_date']); ?>
+                                        </td>
+
+                                        <td>
+                                            <?php echo e($transaction['description'] ?? ''); ?>
+                                        </td>
+
+                                        <td>
+                                            <?php echo category_badge($transaction['category']); ?>
+                                        </td>
+
+                                        <td>
+
+                                            <?php if ($isIncome): ?>
+
+                                                <span class="dashboard-type dashboard-type-income">
+                                                    Income
+                                                </span>
+
+                                            <?php else: ?>
+
+                                                <span class="dashboard-type dashboard-type-expense">
+                                                    Expense
+                                                </span>
+
+                                            <?php endif; ?>
+
+                                        </td>
+
+                                        <td class="<?php echo $isIncome ? 'dashboard-amount-income' : 'dashboard-amount-expense'; ?>">
+
+                                            <?php echo dashboard_money($transaction['amount']); ?>
+
+                                        </td>
+
+                                    </tr>
+
+                                <?php endforeach; ?>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                <?php else: ?>
+
+                    <div class="dashboard-empty-transactions">
+
+                        <p>No transactions recorded yet.</p>
+
+                        <p>
+                            Start by adding your first income or expense.
+                        </p>
+
+                    </div>
+
+                <?php endif; ?>
 
             </section>
 
