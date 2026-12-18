@@ -4,55 +4,37 @@ require_once __DIR__ . '/../config/auth.php';
 require_login();
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/categories.php';
 
 $userId = current_user_id();
 
 $isAjax = isset($_SERVER['HTTP_X_REQUESTED_WITH']) &&
-          strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+    strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
 
 $message = '';
-$messageType = 'success';
 
-// Delete only the logged-in user's transaction
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'])) {
 
     if (!verify_csrf_token()) {
-        $message = 'Invalid request. Please refresh the page and try again.';
-        $messageType = 'error';
+        $message = 'Invalid form submission. Please refresh and try again.';
     } else {
-        $id = filter_var($_POST['delete_id'], FILTER_VALIDATE_INT);
+        $deleteId = filter_var($_POST['delete_id'], FILTER_VALIDATE_INT);
 
-        if ($id && $id > 0) {
+        if ($deleteId !== false && $deleteId > 0) {
             $stmt = $pdo->prepare("
                 DELETE FROM transactions
                 WHERE id = ? AND user_id = ?
             ");
 
-            $stmt->execute([$id, $userId]);
+            $stmt->execute([$deleteId, $userId]);
 
-            if ($stmt->rowCount() > 0) {
-                if (!$isAjax) {
-                    header('Location: transactions.php?deleted=1');
-                    exit;
-                }
-
-                $message = 'Transaction deleted successfully!';
-            } else {
-                $message = 'Transaction not found or you are not authorized to delete it.';
-                $messageType = 'error';
-            }
-        } else {
-            $message = 'Invalid transaction selected.';
-            $messageType = 'error';
+            $message = $stmt->rowCount() > 0
+                ? 'Transaction deleted successfully.'
+                : 'Transaction could not be found.';
         }
     }
 }
 
-if (isset($_GET['deleted'])) {
-    $message = 'Transaction deleted successfully!';
-}
-
-// Search and filter
 $search = trim($_GET['search'] ?? '');
 $type = $_GET['type'] ?? 'all';
 
@@ -60,8 +42,12 @@ if (!in_array($type, ['all', 'income', 'expense'], true)) {
     $type = 'all';
 }
 
-// Always restrict transactions to the logged-in user
-$sql = "SELECT * FROM transactions WHERE user_id = ?";
+$sql = "
+    SELECT *
+    FROM transactions
+    WHERE user_id = ?
+";
+
 $params = [$userId];
 
 if ($search !== '') {
@@ -70,7 +56,7 @@ if ($search !== '') {
     $params[] = "%$search%";
 }
 
-if (in_array($type, ['income', 'expense'], true)) {
+if ($type !== 'all') {
     $sql .= " AND transaction_type = ?";
     $params[] = $type;
 }
@@ -79,6 +65,7 @@ $sql .= " ORDER BY transaction_date DESC, id DESC";
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
+
 $transactions = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
@@ -92,11 +79,10 @@ $transactions = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body>
-<div class="container">
 
+<div class="container">
     <aside class="sidebar">
         <div class="logo">Biz<span>Track</span></div>
-
         <nav>
             <a href="../index.php">Dashboard</a>
             <a href="income.php">Income</a>
@@ -111,197 +97,206 @@ $transactions = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 <main class="main-content">
 
-    <style>
-    .filter-card {
-        background: white;
-        padding: 22px;
-        border-radius: 12px;
-        margin-bottom: 25px;
-    }
+<style>
+.filter-card {
+    background: var(--surface);
+    color: var(--text);
+    padding: 22px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 25px;
+    box-shadow: var(--shadow);
+}
 
-    .filter-form {
-        display: flex;
-        gap: 12px;
-        flex-wrap: wrap;
-    }
+.filter-card input,
+.filter-card select {
+    padding: 11px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-alt);
+    color: var(--text);
+}
 
-    .filter-form input,
-    .filter-form select {
-        padding: 12px;
-        border: 1px solid #dce3ed;
-        border-radius: 7px;
-    }
+.filter-card button {
+    padding: 11px 20px;
+    background: var(--primary);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
 
-    .filter-form input {
-        flex: 1;
-        min-width: 180px;
-    }
+.filter-card button:hover {
+    background: var(--primary-dark);
+}
 
-    .filter-form button {
-        padding: 12px 22px;
-        background: #2368c4;
-        color: white;
-        border: none;
-        border-radius: 7px;
-        cursor: pointer;
-    }
+.delete-btn {
+    background: #dc4c4c;
+    color: white;
+    border: none;
+    padding: 7px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+}
 
-    .delete-btn {
-        background: #e05252;
-        color: white;
-        border: none;
-        padding: 8px 12px;
-        border-radius: 6px;
-        cursor: pointer;
-    }
+.delete-btn:hover {
+    background: #b93636;
+}
 
-    .success-message {
-        color: #16a36a;
-        margin-bottom: 15px;
-    }
+.category-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border-radius: 20px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 13px;
+    white-space: nowrap;
+}
 
-    .error-message {
-        color: #e05252;
-        margin-bottom: 15px;
-    }
-    </style>
+.category-icon {
+    font-size: 15px;
+}
 
-    <header class="header">
-        <div>
-            <h1>Transactions</h1>
-            <p>View and manage all business transactions.</p>
-        </div>
+.transaction-type {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
 
-        <div>
-            <span>
-                Welcome, <?php echo e($_SESSION['user_name'] ?? 'BizTrack User'); ?>
-            </span>
-            <?php if (!$isAjax): ?>
-                |
-                <a href="../logout.php">Logout</a>
-            <?php endif; ?>
-        </div>
-    </header>
+.transaction-type.income-type {
+    background: rgba(22, 163, 106, 0.12);
+    color: #16a36a;
+}
 
-    <?php if ($message): ?>
-        <p class="<?php echo $messageType === 'error' ? 'error-message' : 'success-message'; ?>">
-            <?php echo e($message); ?>
-        </p>
-    <?php endif; ?>
+.transaction-type.expense-type {
+    background: rgba(220, 76, 76, 0.12);
+    color: #dc4c4c;
+}
 
-    <section class="filter-card">
+.transaction-message {
+    color: var(--text);
+    margin-bottom: 15px;
+}
+</style>
 
-        <h2>Search and Filter</h2>
-        <br>
+<header class="header">
+    <div>
+        <h1>Transaction Management</h1>
+        <p>View, search and manage all your business transactions.</p>
+    </div>
 
-        <form method="GET" action="transactions.php"
-              class="filter-form" data-spa-form>
+    <div>
+        <strong><?php echo e($_SESSION['user_name'] ?? 'BizTrack User'); ?></strong>
+    </div>
+</header>
 
-            <input
-                type="text"
-                name="search"
-                placeholder="Search description or category"
-                value="<?php echo e($search); ?>"
-            >
+<?php if ($message): ?>
+    <p class="transaction-message"><?php echo e($message); ?></p>
+<?php endif; ?>
 
-            <select name="type">
-                <option value="all">All Transactions</option>
+<section class="filter-card">
+    <h2>Search Transactions</h2>
 
-                <option value="income"
-                    <?php echo $type === 'income' ? 'selected' : ''; ?>>
-                    Income
-                </option>
+    <form method="GET" action="transactions.php" data-spa-form>
+        <input
+            type="text"
+            name="search"
+            placeholder="Search description or category..."
+            value="<?php echo e($search); ?>"
+        >
 
-                <option value="expense"
-                    <?php echo $type === 'expense' ? 'selected' : ''; ?>>
-                    Expenses
-                </option>
-            </select>
+        <select name="type">
+            <option value="all" <?php echo $type === 'all' ? 'selected' : ''; ?>>
+                All Transactions
+            </option>
+            <option value="income" <?php echo $type === 'income' ? 'selected' : ''; ?>>
+                Income Only
+            </option>
+            <option value="expense" <?php echo $type === 'expense' ? 'selected' : ''; ?>>
+                Expenses Only
+            </option>
+        </select>
 
-            <button type="submit">Apply Filter</button>
+        <button type="submit">Search</button>
+    </form>
+</section>
 
-        </form>
+<section class="transactions">
+    <h2>Transaction Records</h2>
 
-    </section>
+    <table>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Description</th>
+                <th>Category</th>
+                <th>Type</th>
+                <th>Amount</th>
+                <th>Action</th>
+            </tr>
+        </thead>
 
-    <section class="transactions">
+        <tbody>
+        <?php if (count($transactions) > 0): ?>
 
-        <h2>All Transactions</h2>
-        <br>
-
-        <table>
-
-            <thead>
+            <?php foreach ($transactions as $transaction): ?>
                 <tr>
-                    <th>Date</th>
-                    <th>Description</th>
-                    <th>Category</th>
-                    <th>Type</th>
-                    <th>Amount</th>
-                    <th>Action</th>
+                    <td><?php echo e($transaction['transaction_date']); ?></td>
+
+                    <td><?php echo e($transaction['description'] ?? ''); ?></td>
+
+                    <td><?php echo category_badge($transaction['category']); ?></td>
+
+                    <td>
+                        <?php if ($transaction['transaction_type'] === 'income'): ?>
+                            <span class="transaction-type income-type">Income</span>
+                        <?php else: ?>
+                            <span class="transaction-type expense-type">Expense</span>
+                        <?php endif; ?>
+                    </td>
+
+                    <td class="<?php echo $transaction['transaction_type'] === 'income' ? 'income' : 'expense'; ?>">
+                        KSh <?php echo number_format((float)$transaction['amount'], 2); ?>
+                    </td>
+
+                    <td>
+                        <form
+                            method="POST"
+                            action="transactions.php"
+                            data-spa-form
+                            onsubmit="return confirm('Are you sure you want to delete this transaction?');"
+                        >
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="<?php echo e(csrf_token()); ?>"
+                            >
+
+                            <input
+                                type="hidden"
+                                name="delete_id"
+                                value="<?php echo (int)$transaction['id']; ?>"
+                            >
+
+                            <button type="submit" class="delete-btn">Delete</button>
+                        </form>
+                    </td>
                 </tr>
-            </thead>
+            <?php endforeach; ?>
 
-            <tbody>
-
-                <?php if (count($transactions) > 0): ?>
-
-                    <?php foreach ($transactions as $transaction): ?>
-
-                        <tr>
-                            <td><?php echo e($transaction['transaction_date']); ?></td>
-
-                            <td><?php echo e($transaction['description'] ?? ''); ?></td>
-
-                            <td><?php echo e($transaction['category']); ?></td>
-
-                            <td><?php echo e(ucfirst($transaction['transaction_type'])); ?></td>
-
-                            <td class="<?php echo $transaction['transaction_type'] === 'income' ? 'income' : 'expense'; ?>">
-                                KSh <?php echo number_format((float)$transaction['amount'], 2); ?>
-                            </td>
-
-                            <td>
-                                <form method="POST"
-                                      action="transactions.php"
-                                      data-spa-form
-                                      onsubmit="return confirm('Are you sure you want to delete this transaction?');">
-
-                                    <input
-                                        type="hidden"
-                                        name="csrf_token"
-                                        value="<?php echo e(csrf_token()); ?>"
-                                    >
-
-                                    <input
-                                        type="hidden"
-                                        name="delete_id"
-                                        value="<?php echo (int)$transaction['id']; ?>"
-                                    >
-
-                                    <button type="submit" class="delete-btn">
-                                        Delete
-                                    </button>
-
-                                </form>
-                            </td>
-                        </tr>
-
-                    <?php endforeach; ?>
-
-                <?php else: ?>
-
-                    <tr>
-                        <td colspan="6">No transactions found.</td>
-                    </tr>
-
-                <?php endif; ?>
-
-            </tbody>
-
-        </table>
-
-    </section>
+        <?php else: ?>
+            <tr>
+                <td colspan="6">No transactions found.</td>
+            </tr>
+        <?php endif; ?>
+        </tbody>
+    </table>
+</section>
 
 </main>
 

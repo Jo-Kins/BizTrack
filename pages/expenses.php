@@ -4,19 +4,19 @@ require_once __DIR__ . '/../config/auth.php';
 require_login();
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/categories.php';
 
 $userId = current_user_id();
 
 $isAjax = isset($_SERVER['HTTP_X_REQUESTED_WITH']) &&
-          strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+    strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
 
 $message = '';
 $messageType = 'success';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
     if (!verify_csrf_token()) {
-        $message = 'Invalid form submission. Please try again.';
+        $message = 'Invalid form submission. Please refresh and try again.';
         $messageType = 'error';
     } else {
         $description = trim($_POST['description'] ?? '');
@@ -26,11 +26,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $validDate = false;
 
-        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $matches)) {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            $dateParts = explode('-', $date);
             $validDate = checkdate(
-                (int)$matches[2],
-                (int)$matches[3],
-                (int)$matches[1]
+                (int)$dateParts[1],
+                (int)$dateParts[2],
+                (int)$dateParts[0]
             );
         }
 
@@ -64,15 +65,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $message = 'Expense recorded successfully!';
+            $messageType = 'success';
         }
     }
 }
 
 if (isset($_GET['success'])) {
     $message = 'Expense recorded successfully!';
+    $messageType = 'success';
 }
 
-// Fetch only the logged-in user's expenses
 $stmt = $pdo->prepare("
     SELECT *
     FROM transactions
@@ -95,6 +97,7 @@ $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body>
+
 <div class="container">
     <aside class="sidebar">
         <div class="logo">Biz<span>Track</span></div>
@@ -112,166 +115,174 @@ $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 <main class="main-content">
 
-    <style>
-    .form-card {
-        background: white;
-        padding: 25px;
-        border-radius: 12px;
-        margin-bottom: 25px;
-    }
+<style>
+.form-card {
+    background: var(--surface);
+    color: var(--text);
+    padding: 25px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 25px;
+    box-shadow: var(--shadow);
+}
 
-    .form-group {
-        margin-bottom: 18px;
-    }
+.form-card .form-group {
+    margin-bottom: 18px;
+}
 
-    .form-group label {
-        display: block;
-        margin-bottom: 8px;
-        font-weight: bold;
-    }
+.form-card .form-group label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 600;
+    color: var(--text);
+}
 
-    .form-group input,
-    .form-group select {
-        width: 100%;
-        padding: 12px;
-        border: 1px solid #dce3ed;
-        border-radius: 7px;
-    }
+.form-card .form-group input,
+.form-card .form-group select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-alt);
+    color: var(--text);
+}
 
-    .submit-btn {
-        background: #e05252;
-        color: white;
-        border: none;
-        padding: 13px 25px;
-        border-radius: 7px;
-        cursor: pointer;
-    }
+.submit-btn {
+    background: #dc4c4c;
+    color: white;
+    border: none;
+    padding: 13px 25px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+}
 
-    .success-message {
-        color: #16a36a;
-        margin-bottom: 15px;
-    }
+.submit-btn:hover {
+    background: #b93636;
+}
 
-    .error-message {
-        color: #e05252;
-        margin-bottom: 15px;
-    }
-    </style>
+.success-message {
+    color: #16a36a;
+    margin-bottom: 15px;
+}
 
-    <header class="header">
-        <div>
-            <h1>Expense Management</h1>
-            <p>Record and monitor your business expenses.</p>
+.error-message {
+    color: #e05252;
+    margin-bottom: 15px;
+}
+
+.category-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border-radius: 20px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.category-icon {
+    font-size: 15px;
+}
+</style>
+
+<header class="header">
+    <div>
+        <h1>Expense Management</h1>
+        <p>Record and manage your business expenses.</p>
+    </div>
+
+    <div>
+        <strong><?php echo e($_SESSION['user_name'] ?? 'BizTrack User'); ?></strong>
+    </div>
+</header>
+
+<section class="form-card">
+    <h2>Add New Expense</h2>
+
+    <?php if ($message): ?>
+        <p class="<?php echo $messageType === 'error' ? 'error-message' : 'success-message'; ?>">
+            <?php echo e($message); ?>
+        </p>
+    <?php endif; ?>
+
+    <form method="POST" action="expenses.php" data-spa-form>
+        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+
+        <div class="form-group">
+            <label for="description">Description</label>
+            <input type="text" id="description" name="description" required>
         </div>
 
-        <div>
-            <strong><?php echo e($_SESSION['user_name'] ?? 'BizTrack User'); ?></strong>
+        <div class="form-group">
+            <label for="category">Category</label>
+            <select id="category" name="category" required>
+                <option value="">Select category</option>
+                <option value="Stock">📦 Stock</option>
+                <option value="Transport">🚚 Transport</option>
+                <option value="Utilities">⚡ Utilities</option>
+                <option value="Rent">🏠 Rent</option>
+                <option value="Salaries">👥 Salaries</option>
+                <option value="Other">📁 Other</option>
+            </select>
         </div>
-    </header>
 
-    <section class="form-card">
+        <div class="form-group">
+            <label for="amount">Amount (KSh)</label>
+            <input type="number" id="amount" name="amount" min="0.01" step="0.01" required>
+        </div>
 
-        <h2>Add New Expense</h2>
-        <br>
+        <div class="form-group">
+            <label for="transaction_date">Transaction Date</label>
+            <input type="date" id="transaction_date" name="transaction_date"
+                value="<?php echo date('Y-m-d'); ?>" required>
+        </div>
 
-        <?php if ($message): ?>
-            <p class="<?php echo $messageType === 'error' ? 'error-message' : 'success-message'; ?>">
-                <?php echo e($message); ?>
-            </p>
-        <?php endif; ?>
+        <button type="submit" class="submit-btn">Save Expense</button>
+    </form>
+</section>
 
-        <form method="POST" action="expenses.php" data-spa-form>
+<section class="transactions">
+    <h2>Expense Records</h2>
 
-            <input type="hidden" name="csrf_token"
-                   value="<?php echo e(csrf_token()); ?>">
+    <table>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Description</th>
+                <th>Category</th>
+                <th>Amount</th>
+            </tr>
+        </thead>
 
-            <div class="form-group">
-                <label for="description">Description</label>
-                <input type="text" id="description" name="description" required>
-            </div>
-
-            <div class="form-group">
-                <label for="category">Category</label>
-
-                <select id="category" name="category" required>
-                    <option value="">Select category</option>
-                    <option value="Stock">Stock</option>
-                    <option value="Transport">Transport</option>
-                    <option value="Utilities">Utilities</option>
-                    <option value="Rent">Rent</option>
-                    <option value="Salaries">Salaries</option>
-                    <option value="Other">Other</option>
-                </select>
-            </div>
-
-            <div class="form-group">
-                <label for="amount">Amount (KSh)</label>
-                <input type="number" id="amount" name="amount"
-                       min="0.01" step="0.01" required>
-            </div>
-
-            <div class="form-group">
-                <label for="transaction_date">Transaction Date</label>
-                <input type="date" id="transaction_date"
-                       name="transaction_date"
-                       value="<?php echo date('Y-m-d'); ?>" required>
-            </div>
-
-            <button type="submit" class="submit-btn">
-                Save Expense
-            </button>
-
-        </form>
-
-    </section>
-
-    <section class="transactions">
-
-        <h2>Expense Records</h2>
-
-        <table>
-            <thead>
+        <tbody>
+        <?php if (count($expenses) > 0): ?>
+            <?php foreach ($expenses as $expense): ?>
                 <tr>
-                    <th>Date</th>
-                    <th>Description</th>
-                    <th>Category</th>
-                    <th>Amount</th>
+                    <td><?php echo e($expense['transaction_date']); ?></td>
+                    <td><?php echo e($expense['description'] ?? ''); ?></td>
+                    <td><?php echo category_badge($expense['category']); ?></td>
+                    <td class="expense">
+                        KSh <?php echo number_format((float)$expense['amount'], 2); ?>
+                    </td>
                 </tr>
-            </thead>
-
-            <tbody>
-
-                <?php if (count($expenses) > 0): ?>
-
-                    <?php foreach ($expenses as $expense): ?>
-                        <tr>
-                            <td><?php echo e($expense['transaction_date']); ?></td>
-                            <td><?php echo e($expense['description'] ?? ''); ?></td>
-                            <td><?php echo e($expense['category']); ?></td>
-                            <td class="expense">
-                                KSh <?php echo number_format((float)$expense['amount'], 2); ?>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-
-                <?php else: ?>
-
-                    <tr>
-                        <td colspan="4">No expense records found.</td>
-                    </tr>
-
-                <?php endif; ?>
-
-            </tbody>
-        </table>
-
-    </section>
+            <?php endforeach; ?>
+        <?php else: ?>
+            <tr>
+                <td colspan="4">No expense records found.</td>
+            </tr>
+        <?php endif; ?>
+        </tbody>
+    </table>
+</section>
 
 </main>
 
 <?php if (!$isAjax): ?>
 </div>
-
 <script src="../assets/js/app.js"></script>
 </body>
 </html>
