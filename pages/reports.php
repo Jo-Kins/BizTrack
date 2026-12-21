@@ -16,27 +16,68 @@ $currentMonth = date('Y-m');
 $reportType = $_GET['report_type'] ?? 'monthly';
 $message = '';
 
+/*
+|--------------------------------------------------------------------------
+| User details and theme
+|--------------------------------------------------------------------------
+*/
+
+$userQuery = $pdo->prepare("
+    SELECT name, theme
+    FROM users
+    WHERE id = ?
+");
+$userQuery->execute([$userId]);
+$user = $userQuery->fetch(PDO::FETCH_ASSOC);
+
+$userName = $user['name'] ?? 'BizTrack User';
+$theme = $user['theme'] ?? 'light';
+
+if (!in_array($theme, ['light', 'dark'], true)) {
+    $theme = 'light';
+}
+
+/*
+|--------------------------------------------------------------------------
+| Helper functions
+|--------------------------------------------------------------------------
+*/
+
 function biztrack_valid_date($date): bool
 {
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+    if (!is_string($date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
         return false;
     }
 
     $parts = explode('-', $date);
 
     return checkdate(
-        (int)$parts[1],
-        (int)$parts[2],
-        (int)$parts[0]
+        (int) $parts[1],
+        (int) $parts[2],
+        (int) $parts[0]
     );
 }
 
 function report_money($amount): string
 {
-    return 'KSh ' . number_format((float)$amount, 2);
+    return 'KSh ' . number_format((float) $amount, 2);
 }
 
-// Default reporting period
+function report_percentage($part, $total): float
+{
+    if ((float) $total <= 0) {
+        return 0;
+    }
+
+    return ((float) $part / (float) $total) * 100;
+}
+
+/*
+|--------------------------------------------------------------------------
+| Reporting period
+|--------------------------------------------------------------------------
+*/
+
 $startDate = date('Y-m-01');
 $endDate = $today;
 
@@ -48,7 +89,6 @@ if (!in_array($reportType, ['monthly', 'custom'], true)) {
     $reportType = 'monthly';
 }
 
-// Validate monthly report
 if ($reportType === 'monthly') {
 
     if (preg_match('/^\d{4}-\d{2}$/', $selectedMonth)) {
@@ -56,9 +96,9 @@ if ($reportType === 'monthly') {
         $monthParts = explode('-', $selectedMonth);
 
         if (
-            checkdate(1, 1, (int)$monthParts[0]) &&
-            (int)$monthParts[1] >= 1 &&
-            (int)$monthParts[1] <= 12
+            checkdate(1, 1, (int) $monthParts[0]) &&
+            (int) $monthParts[1] >= 1 &&
+            (int) $monthParts[1] <= 12
         ) {
             $startDate = $selectedMonth . '-01';
             $endDate = date('Y-m-t', strtotime($startDate));
@@ -84,7 +124,12 @@ if ($reportType === 'monthly') {
     }
 }
 
-// Financial summary
+/*
+|--------------------------------------------------------------------------
+| Financial summary
+|--------------------------------------------------------------------------
+*/
+
 $summaryQuery = $pdo->prepare("
     SELECT
         COALESCE(SUM(
@@ -108,12 +153,45 @@ $summaryQuery->execute([$userId, $startDate, $endDate]);
 
 $summary = $summaryQuery->fetch(PDO::FETCH_ASSOC);
 
-$totalIncome = (float)$summary['total_income'];
-$totalExpenses = (float)$summary['total_expenses'];
+$totalIncome = (float) $summary['total_income'];
+$totalExpenses = (float) $summary['total_expenses'];
 $balance = $totalIncome - $totalExpenses;
-$transactionCount = (int)$summary['transaction_count'];
+$transactionCount = (int) $summary['transaction_count'];
 
-// Expenses by category
+$profitMargin = $totalIncome > 0
+    ? ($balance / $totalIncome) * 100
+    : 0;
+
+$expenseRatio = $totalIncome > 0
+    ? ($totalExpenses / $totalIncome) * 100
+    : 0;
+
+/*
+|--------------------------------------------------------------------------
+| Income categories
+|--------------------------------------------------------------------------
+*/
+
+$incomeCategoryQuery = $pdo->prepare("
+    SELECT category, SUM(amount) AS category_total
+    FROM transactions
+    WHERE user_id = ?
+    AND transaction_type = 'income'
+    AND transaction_date BETWEEN ? AND ?
+    GROUP BY category
+    ORDER BY category_total DESC
+");
+
+$incomeCategoryQuery->execute([$userId, $startDate, $endDate]);
+
+$incomeCategories = $incomeCategoryQuery->fetchAll(PDO::FETCH_ASSOC);
+
+/*
+|--------------------------------------------------------------------------
+| Expense categories
+|--------------------------------------------------------------------------
+*/
+
 $categoryQuery = $pdo->prepare("
     SELECT category, SUM(amount) AS category_total
     FROM transactions
@@ -128,7 +206,15 @@ $categoryQuery->execute([$userId, $startDate, $endDate]);
 
 $expenseCategories = $categoryQuery->fetchAll(PDO::FETCH_ASSOC);
 
-// Monthly performance: last six months
+$topIncomeCategory = $incomeCategories[0] ?? null;
+$topExpenseCategory = $expenseCategories[0] ?? null;
+
+/*
+|--------------------------------------------------------------------------
+| Monthly performance: last six months
+|--------------------------------------------------------------------------
+*/
+
 $monthlyQuery = $pdo->prepare("
     SELECT
         DATE_FORMAT(transaction_date, '%Y-%m') AS report_month,
@@ -166,6 +252,7 @@ $monthlyResults = $monthlyQuery->fetchAll(PDO::FETCH_ASSOC);
 $monthlyLabels = [];
 $monthlyIncome = [];
 $monthlyExpenses = [];
+$monthlyProfit = [];
 
 for ($i = 5; $i >= 0; $i--) {
 
@@ -177,6 +264,7 @@ for ($i = 5; $i >= 0; $i--) {
     $monthlyLabels[$monthKey] = $monthDate->format('M Y');
     $monthlyIncome[$monthKey] = 0;
     $monthlyExpenses[$monthKey] = 0;
+    $monthlyProfit[$monthKey] = 0;
 }
 
 foreach ($monthlyResults as $row) {
@@ -184,12 +272,126 @@ foreach ($monthlyResults as $row) {
     $monthKey = $row['report_month'];
 
     if (isset($monthlyIncome[$monthKey])) {
-        $monthlyIncome[$monthKey] = (float)$row['monthly_income'];
-        $monthlyExpenses[$monthKey] = (float)$row['monthly_expenses'];
+
+        $monthlyIncome[$monthKey] = (float) $row['monthly_income'];
+        $monthlyExpenses[$monthKey] = (float) $row['monthly_expenses'];
+
+        $monthlyProfit[$monthKey] =
+            $monthlyIncome[$monthKey] - $monthlyExpenses[$monthKey];
     }
 }
 
-// Chart data
+/*
+|--------------------------------------------------------------------------
+| Monthly totals and best/worst performance
+|--------------------------------------------------------------------------
+*/
+
+$monthlyIncomeTotal = array_sum($monthlyIncome);
+$monthlyExpenseTotal = array_sum($monthlyExpenses);
+$monthlyProfitTotal = $monthlyIncomeTotal - $monthlyExpenseTotal;
+
+$bestMonth = null;
+$worstMonth = null;
+
+foreach ($monthlyProfit as $month => $profit) {
+
+    if ($bestMonth === null || $profit > $monthlyProfit[$bestMonth]) {
+        $bestMonth = $month;
+    }
+
+    if ($worstMonth === null || $profit < $monthlyProfit[$worstMonth]) {
+        $worstMonth = $month;
+    }
+}
+
+/*
+|--------------------------------------------------------------------------
+| Financial insights
+|--------------------------------------------------------------------------
+*/
+
+$insights = [];
+
+if ($transactionCount === 0) {
+
+    $insights[] = [
+        'type' => 'info',
+        'title' => 'No transactions yet',
+        'description' => 'Add income and expenses to begin analysing your business performance.'
+    ];
+
+} else {
+
+    if ($balance > 0) {
+
+        $insights[] = [
+            'type' => 'success',
+            'title' => 'Positive financial result',
+            'description' => 'Your business recorded a surplus of ' . report_money($balance) . ' during this reporting period.'
+        ];
+
+    } elseif ($balance < 0) {
+
+        $insights[] = [
+            'type' => 'warning',
+            'title' => 'Expenses exceed income',
+            'description' => 'Your business recorded a deficit of ' . report_money(abs($balance)) . '. Review spending and income sources.'
+        ];
+
+    } else {
+
+        $insights[] = [
+            'type' => 'info',
+            'title' => 'Income equals expenses',
+            'description' => 'Your income and expenses are currently equal for this reporting period.'
+        ];
+    }
+
+    if ($totalIncome > 0 && $profitMargin > 0) {
+
+        $insights[] = [
+            'type' => 'success',
+            'title' => 'Profit margin',
+            'description' => 'Your net profit margin is ' . number_format($profitMargin, 1) . '%.'
+        ];
+
+    } elseif ($totalIncome > 0 && $profitMargin <= 0) {
+
+        $insights[] = [
+            'type' => 'warning',
+            'title' => 'Review profitability',
+            'description' => 'Your business has no positive profit margin in the selected period.'
+        ];
+    }
+
+    if ($topIncomeCategory) {
+
+        $insights[] = [
+            'type' => 'info',
+            'title' => 'Leading income category',
+            'description' => $topIncomeCategory['category'] . ' generated ' .
+                report_money($topIncomeCategory['category_total']) . '.'
+        ];
+    }
+
+    if ($topExpenseCategory) {
+
+        $insights[] = [
+            'type' => 'warning',
+            'title' => 'Highest expense category',
+            'description' => $topExpenseCategory['category'] . ' accounted for ' .
+                report_money($topExpenseCategory['category_total']) . ' in expenses.'
+        ];
+    }
+}
+
+/*
+|--------------------------------------------------------------------------
+| Chart data - preserve existing app.js data structure
+|--------------------------------------------------------------------------
+*/
+
 $incomeExpenseLabels = ['Income', 'Expenses'];
 $incomeExpenseData = [$totalIncome, $totalExpenses];
 
@@ -198,7 +400,7 @@ $categoryData = [];
 
 foreach ($expenseCategories as $category) {
     $categoryLabels[] = $category['category'];
-    $categoryData[] = (float)$category['category_total'];
+    $categoryData[] = (float) $category['category_total'];
 }
 
 $monthlyChartLabels = array_values($monthlyLabels);
@@ -209,10 +411,6 @@ $reportTitle = $reportType === 'monthly'
     ? 'Monthly Financial Report'
     : 'Custom Date-Range Financial Report';
 
-$userName = $_SESSION['user_name'] ?? 'BizTrack User';
-
-// Store chart data inside the main content.
-// The SPA JavaScript will read this data and create the charts.
 $chartData = [
     'incomeExpenseLabels' => $incomeExpenseLabels,
     'incomeExpenseData' => $incomeExpenseData,
@@ -231,11 +429,11 @@ $chartData = [
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BizTrack | Financial Reports</title>
+    <title>BizTrack | Business Analytics</title>
     <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 
-<body>
+<body data-theme="<?php echo e($theme); ?>">
 
 <div class="container">
 
@@ -250,23 +448,38 @@ $chartData = [
         <a href="transactions.php">Transactions</a>
         <a href="reports.php" class="active">Reports</a>
         <a href="settings.php">Settings</a>
+        <a href="../logout.php">Logout</a>
     </nav>
 
 </aside>
 <?php endif; ?>
 
-<main class="main-content" data-report-page>
+<main class="main-content" data-report-page data-theme="<?php echo e($theme); ?>">
 
 <style>
-.report-section {
-    background: white;
-    padding: 22px;
-    border-radius: 12px;
-    margin-bottom: 25px;
+/* REPORT PAGE DESIGN */
+
+.report-page {
+    color: var(--text);
 }
 
-.report-section h2 {
-    margin-bottom: 18px;
+.report-section,
+.analytics-card,
+.insight-card {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 22px;
+    border-radius: 16px;
+    margin-bottom: 22px;
+    box-shadow: var(--shadow);
+}
+
+.report-section h2,
+.analytics-card h2 {
+    margin: 0 0 18px;
+    color: var(--text);
+    font-size: 18px;
 }
 
 .report-form {
@@ -286,55 +499,31 @@ $chartData = [
 
 .form-group label {
     font-weight: 600;
+    color: var(--text);
 }
 
 .form-group input {
     padding: 12px;
-    border: 1px solid #dce3ed;
-    border-radius: 7px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-alt);
+    color: var(--text);
 }
 
-.report-form button {
-    padding: 12px 22px;
-    background: #2368c4;
+.report-form button,
+.pdf-button {
+    padding: 12px 20px;
+    background: var(--primary);
     color: white;
     border: none;
-    border-radius: 7px;
+    border-radius: 8px;
     cursor: pointer;
+    font-weight: 600;
 }
 
-.report-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 20px;
-    margin-bottom: 25px;
-}
-
-.report-card {
-    background: white;
-    padding: 22px;
-    border-radius: 12px;
-}
-
-.report-card p {
-    color: #64748b;
-    margin-bottom: 10px;
-}
-
-.report-card h2 {
-    font-size: 21px;
-}
-
-.income-value {
-    color: #16a36a;
-}
-
-.expense-value {
-    color: #e05252;
-}
-
-.profit-value {
-    color: #2368c4;
+.report-form button:hover,
+.pdf-button:hover {
+    background: var(--primary-dark);
 }
 
 .report-message {
@@ -343,65 +532,219 @@ $chartData = [
 }
 
 .period-label {
-    color: #64748b;
-    margin-bottom: 20px;
+    color: var(--muted);
+    margin-bottom: 18px;
 }
 
-.category-row {
+.report-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 17px;
+    margin-bottom: 24px;
+}
+
+.report-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 21px;
+    border-radius: 15px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+}
+
+.report-card p {
+    color: var(--muted);
+    margin-bottom: 10px;
+    font-size: 13px;
+}
+
+.report-card h2 {
+    font-size: 21px;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.income-value {
+    color: #16a36a !important;
+}
+
+.expense-value {
+    color: #e05252 !important;
+}
+
+.profit-value {
+    color: var(--primary) !important;
+}
+
+.margin-value {
+    color: #8b65d6 !important;
+}
+
+.analytics-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-bottom: 24px;
+}
+
+.analytics-category {
+    margin-bottom: 19px;
+}
+
+.analytics-category:last-child {
+    margin-bottom: 0;
+}
+
+.analytics-category-heading {
     display: flex;
     justify-content: space-between;
-    gap: 15px;
-    padding: 14px 0;
-    border-bottom: 1px solid #edf0f5;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    font-size: 13px;
+}
+
+.analytics-category-heading strong {
+    color: var(--text);
+}
+
+.analytics-category-heading span {
+    color: var(--muted);
+    text-align: right;
+}
+
+.analytics-progress {
+    height: 10px;
+    background: var(--surface-alt);
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+.analytics-progress-fill {
+    height: 100%;
+    border-radius: 20px;
+    background: linear-gradient(90deg, #2368c4, #65a5ff);
+}
+
+.analytics-progress-fill.expense-fill {
+    background: linear-gradient(90deg, #d84b5b, #f38a94);
 }
 
 .empty-report {
-    color: #64748b;
+    color: var(--muted);
     padding: 15px 0;
+    line-height: 1.6;
 }
 
 .charts-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
-    margin-bottom: 25px;
+    margin-bottom: 24px;
 }
 
 .chart-card {
-    background: white;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
     padding: 22px;
-    border-radius: 12px;
+    border-radius: 16px;
     min-width: 0;
+    box-shadow: var(--shadow);
 }
 
 .chart-card h2 {
-    font-size: 18px;
+    font-size: 17px;
     margin-bottom: 20px;
+    color: var(--text);
 }
 
 .chart-container {
     position: relative;
-    height: 300px;
+    height: 290px;
     width: 100%;
 }
 
-.pdf-button {
-    background: #2368c4;
-    color: white;
-    border: none;
-    padding: 13px 22px;
-    border-radius: 8px;
-    cursor: pointer;
-    font-size: 15px;
-    margin-bottom: 25px;
+.insights-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+    margin-bottom: 24px;
 }
 
-.pdf-button:hover {
-    background: #174f9b;
+.insight-card {
+    margin: 0;
+    padding: 18px;
+    border-left: 4px solid var(--primary);
+    box-shadow: none;
+}
+
+.insight-card.success {
+    border-left-color: #16a36a;
+}
+
+.insight-card.warning {
+    border-left-color: #e05252;
+}
+
+.insight-card.info {
+    border-left-color: #3989e8;
+}
+
+.insight-card h3 {
+    color: var(--text);
+    font-size: 14px;
+    margin: 0 0 8px;
+}
+
+.insight-card p {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.6;
+    margin: 0;
+}
+
+.performance-table-wrapper {
+    overflow-x: auto;
+}
+
+.performance-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 560px;
+}
+
+.performance-table th,
+.performance-table td {
+    padding: 13px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+}
+
+.performance-table th {
+    color: var(--muted);
+    font-weight: 700;
+}
+
+.performance-table td {
+    color: var(--text);
+}
+
+.performance-table tr:last-child td {
+    border-bottom: none;
 }
 
 .report-heading {
     display: none;
+}
+
+@media(max-width: 750px) {
+    .analytics-grid,
+    .charts-grid,
+    .insights-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 @media(max-width: 600px) {
@@ -414,16 +757,19 @@ $chartData = [
         width: 100%;
     }
 
-    .charts-grid {
-        grid-template-columns: 1fr;
+    .chart-container {
+        height: 250px;
     }
 
-    .chart-container {
-        height: 260px;
+    .report-section,
+    .analytics-card,
+    .chart-card {
+        padding: 16px;
     }
 }
 
-/* PDF / PRINT STYLING */
+/* PRINT / PDF */
+
 @media print {
 
     @page {
@@ -462,12 +808,15 @@ $chartData = [
     .report-heading h1 {
         color: #2368c4;
         font-size: 25px;
-        margin-bottom: 8px;
     }
 
     .report-section,
     .report-card,
-    .chart-card {
+    .analytics-card,
+    .chart-card,
+    .insight-card {
+        background: white !important;
+        color: #222 !important;
         box-shadow: none !important;
         border: 1px solid #ddd;
         break-inside: avoid;
@@ -477,29 +826,29 @@ $chartData = [
         grid-template-columns: repeat(2, 1fr) !important;
     }
 
-    .charts-grid {
+    .charts-grid,
+    .analytics-grid,
+    .insights-grid {
         grid-template-columns: 1fr 1fr !important;
     }
 
-    .chart-card {
-        break-inside: avoid;
-    }
-
     .chart-container {
-        height: 230px !important;
+        height: 220px !important;
     }
 
-    a {
-        text-decoration: none;
-        color: black;
+    .performance-table td,
+    .performance-table th {
+        color: #222 !important;
     }
 }
 </style>
 
+<div class="report-page">
+
 <header class="header">
     <div>
-        <h1>Financial Reports</h1>
-        <p>Analyze your business financial performance.</p>
+        <h1>Business Analytics</h1>
+        <p>Understand your business financial performance.</p>
     </div>
 
     <div>
@@ -513,7 +862,6 @@ $chartData = [
     <p class="report-message"><?php echo e($message); ?></p>
 <?php endif; ?>
 
-<!-- PDF REPORT HEADING -->
 <div class="report-heading">
     <h1>BizTrack</h1>
     <h2><?php echo e($reportTitle); ?></h2>
@@ -521,14 +869,11 @@ $chartData = [
     <p>Prepared for: <?php echo e($userName); ?></p>
     <p>
         Reporting period:
-        <?php echo e($startDate); ?>
-        to
-        <?php echo e($endDate); ?>
+        <?php echo e($startDate); ?> to <?php echo e($endDate); ?>
     </p>
     <p>Generated on: <?php echo date('d M Y'); ?></p>
 </div>
 
-<!-- PDF DOWNLOAD BUTTON -->
 <button
     type="button"
     class="pdf-button"
@@ -537,7 +882,8 @@ $chartData = [
     Download PDF Report
 </button>
 
-<!-- MONTHLY REPORT -->
+<!-- REPORT FILTERS -->
+
 <section class="report-section">
     <h2>Monthly Report</h2>
 
@@ -565,7 +911,6 @@ $chartData = [
     </form>
 </section>
 
-<!-- CUSTOM DATE RANGE -->
 <section class="report-section">
     <h2>Custom Date-Range Report</h2>
 
@@ -606,48 +951,175 @@ $chartData = [
 </section>
 
 <!-- FINANCIAL SUMMARY -->
-<section>
-    <h2>Report Summary</h2>
 
-    <p class="period-label">
-        Reporting period:
-        <?php echo e($startDate); ?>
-        to
-        <?php echo e($endDate); ?>
-    </p>
+<h2>Financial Summary</h2>
 
-    <div class="report-cards">
+<p class="period-label">
+    Reporting period:
+    <?php echo e($startDate); ?> to <?php echo e($endDate); ?>
+</p>
 
-        <div class="report-card">
-            <p>Total Income</p>
-            <h2 class="income-value">
-                <?php echo report_money($totalIncome); ?>
-            </h2>
-        </div>
+<div class="report-cards">
 
-        <div class="report-card">
-            <p>Total Expenses</p>
-            <h2 class="expense-value">
-                <?php echo report_money($totalExpenses); ?>
-            </h2>
-        </div>
-
-        <div class="report-card">
-            <p>Net Profit / Loss</p>
-            <h2 class="<?php echo $balance >= 0 ? 'profit-value' : 'expense-value'; ?>">
-                <?php echo report_money($balance); ?>
-            </h2>
-        </div>
-
-        <div class="report-card">
-            <p>Number of Transactions</p>
-            <h2><?php echo number_format($transactionCount); ?></h2>
-        </div>
-
+    <div class="report-card">
+        <p>Total Income</p>
+        <h2 class="income-value">
+            <?php echo report_money($totalIncome); ?>
+        </h2>
     </div>
-</section>
 
-<!-- FINANCIAL CHARTS -->
+    <div class="report-card">
+        <p>Total Expenses</p>
+        <h2 class="expense-value">
+            <?php echo report_money($totalExpenses); ?>
+        </h2>
+    </div>
+
+    <div class="report-card">
+        <p>Net Profit / Loss</p>
+        <h2 class="<?php echo $balance >= 0 ? 'profit-value' : 'expense-value'; ?>">
+            <?php echo report_money($balance); ?>
+        </h2>
+    </div>
+
+    <div class="report-card">
+        <p>Profit Margin</p>
+        <h2 class="margin-value">
+            <?php echo number_format($profitMargin, 1); ?>%
+        </h2>
+    </div>
+
+    <div class="report-card">
+        <p>Number of Transactions</p>
+        <h2><?php echo number_format($transactionCount); ?></h2>
+    </div>
+
+</div>
+
+<!-- FINANCIAL INSIGHTS -->
+
+<h2>Financial Insights</h2>
+
+<div class="insights-grid">
+
+    <?php foreach ($insights as $insight): ?>
+
+        <div class="insight-card <?php echo e($insight['type']); ?>">
+
+            <h3><?php echo e($insight['title']); ?></h3>
+
+            <p><?php echo e($insight['description']); ?></p>
+
+        </div>
+
+    <?php endforeach; ?>
+
+</div>
+
+<!-- CATEGORY ANALYSIS -->
+
+<h2>Category Analysis</h2>
+
+<div class="analytics-grid">
+
+    <section class="analytics-card">
+
+        <h2>Income by Category</h2>
+
+        <?php if (count($incomeCategories) > 0): ?>
+
+            <?php foreach ($incomeCategories as $category): ?>
+
+                <?php
+                $percentage = report_percentage(
+                    $category['category_total'],
+                    $totalIncome
+                );
+                ?>
+
+                <div class="analytics-category">
+
+                    <div class="analytics-category-heading">
+                        <strong><?php echo e($category['category']); ?></strong>
+
+                        <span>
+                            <?php echo report_money($category['category_total']); ?>
+                            (<?php echo number_format($percentage, 1); ?>%)
+                        </span>
+                    </div>
+
+                    <div class="analytics-progress">
+                        <div
+                            class="analytics-progress-fill"
+                            style="width:<?php echo min(100, $percentage); ?>%;"
+                        ></div>
+                    </div>
+
+                </div>
+
+            <?php endforeach; ?>
+
+        <?php else: ?>
+
+            <p class="empty-report">
+                No income categories recorded during this period.
+            </p>
+
+        <?php endif; ?>
+
+    </section>
+
+    <section class="analytics-card">
+
+        <h2>Expenses by Category</h2>
+
+        <?php if (count($expenseCategories) > 0): ?>
+
+            <?php foreach ($expenseCategories as $category): ?>
+
+                <?php
+                $percentage = report_percentage(
+                    $category['category_total'],
+                    $totalExpenses
+                );
+                ?>
+
+                <div class="analytics-category">
+
+                    <div class="analytics-category-heading">
+                        <strong><?php echo e($category['category']); ?></strong>
+
+                        <span>
+                            <?php echo report_money($category['category_total']); ?>
+                            (<?php echo number_format($percentage, 1); ?>%)
+                        </span>
+                    </div>
+
+                    <div class="analytics-progress">
+                        <div
+                            class="analytics-progress-fill expense-fill"
+                            style="width:<?php echo min(100, $percentage); ?>%;"
+                        ></div>
+                    </div>
+
+                </div>
+
+            <?php endforeach; ?>
+
+        <?php else: ?>
+
+            <p class="empty-report">
+                No expense categories recorded during this period.
+            </p>
+
+        <?php endif; ?>
+
+    </section>
+
+</div>
+
+<!-- CHARTS -->
+
 <h2>Financial Charts</h2>
 
 <div class="charts-grid">
@@ -684,40 +1156,143 @@ $chartData = [
 
 </div>
 
-<!-- EXPENSE BREAKDOWN -->
+<!-- SIX-MONTH PERFORMANCE TABLE -->
+
 <section class="report-section">
-    <h2>Expenses by Category</h2>
 
-    <?php if (count($expenseCategories) > 0): ?>
+    <h2>Six-Month Performance Comparison</h2>
 
-        <?php foreach ($expenseCategories as $category): ?>
+    <p class="period-label">
+        Monthly income, expenses and net profit/loss.
+    </p>
 
-            <div class="category-row">
-                <strong><?php echo e($category['category']); ?></strong>
+    <div class="performance-table-wrapper">
 
-                <span class="expense-value">
-                    <?php echo report_money($category['category_total']); ?>
-                </span>
-            </div>
+        <table class="performance-table">
 
-        <?php endforeach; ?>
+            <thead>
+                <tr>
+                    <th>Month</th>
+                    <th>Income</th>
+                    <th>Expenses</th>
+                    <th>Net Profit / Loss</th>
+                </tr>
+            </thead>
 
-    <?php else: ?>
+            <tbody>
 
-        <p class="empty-report">
-            No expenses recorded during this reporting period.
-        </p>
+                <?php foreach ($monthlyLabels as $month => $label): ?>
 
-    <?php endif; ?>
+                    <?php $profit = $monthlyProfit[$month]; ?>
+
+                    <tr>
+
+                        <td><?php echo e($label); ?></td>
+
+                        <td class="income-value">
+                            <?php echo report_money($monthlyIncome[$month]); ?>
+                        </td>
+
+                        <td class="expense-value">
+                            <?php echo report_money($monthlyExpenses[$month]); ?>
+                        </td>
+
+                        <td class="<?php echo $profit >= 0 ? 'income-value' : 'expense-value'; ?>">
+                            <?php echo report_money($profit); ?>
+                        </td>
+
+                    </tr>
+
+                <?php endforeach; ?>
+
+            </tbody>
+
+            <tfoot>
+                <tr>
+                    <th>Six-Month Total</th>
+
+                    <th class="income-value">
+                        <?php echo report_money($monthlyIncomeTotal); ?>
+                    </th>
+
+                    <th class="expense-value">
+                        <?php echo report_money($monthlyExpenseTotal); ?>
+                    </th>
+
+                    <th class="<?php echo $monthlyProfitTotal >= 0 ? 'income-value' : 'expense-value'; ?>">
+                        <?php echo report_money($monthlyProfitTotal); ?>
+                    </th>
+                </tr>
+            </tfoot>
+
+        </table>
+
+    </div>
+
 </section>
 
-<!-- Chart information for the SPA JavaScript -->
+<!-- TOP PERFORMERS -->
+
+<div class="analytics-grid">
+
+    <section class="analytics-card">
+
+        <h2>Top Income Category</h2>
+
+        <?php if ($topIncomeCategory): ?>
+
+            <h3 class="income-value">
+                <?php echo e($topIncomeCategory['category']); ?>
+            </h3>
+
+            <p>
+                Generated
+                <?php echo report_money($topIncomeCategory['category_total']); ?>
+            </p>
+
+        <?php else: ?>
+
+            <p class="empty-report">No income category data available.</p>
+
+        <?php endif; ?>
+
+    </section>
+
+    <section class="analytics-card">
+
+        <h2>Highest Expense Category</h2>
+
+        <?php if ($topExpenseCategory): ?>
+
+            <h3 class="expense-value">
+                <?php echo e($topExpenseCategory['category']); ?>
+            </h3>
+
+            <p>
+                Accounted for
+                <?php echo report_money($topExpenseCategory['category_total']); ?>
+            </p>
+
+        <?php else: ?>
+
+            <p class="empty-report">No expense category data available.</p>
+
+        <?php endif; ?>
+
+    </section>
+
+</div>
+
+<!-- CHART DATA FOR EXISTING SPA JAVASCRIPT -->
+
 <script type="application/json" id="biztrack-report-chart-data"><?php
 echo json_encode(
     $chartData,
     JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT
 );
 ?></script>
+
+</div>
 
 </main>
 
