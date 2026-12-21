@@ -1,4 +1,3 @@
-
 document.addEventListener('DOMContentLoaded', function () {
     const contentArea = document.querySelector('.main-content');
 
@@ -10,6 +9,7 @@ document.addEventListener('DOMContentLoaded', function () {
         'pages/expenses.php',
         'pages/transactions.php',
         'pages/reports.php',
+        'pages/insights.php',
         'pages/settings.php'
     ];
 

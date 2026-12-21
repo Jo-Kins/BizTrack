@@ -676,6 +676,7 @@ if (!empty($coverImage)) {
             <a href="pages/expenses.php">Expenses</a>
             <a href="pages/transactions.php">Transactions</a>
             <a href="pages/reports.php">Reports</a>
+      <a href="pages/insights.php">Business Insights</a>
             <a href="pages/settings.php">Settings</a>
             <a href="logout.php">Logout</a>
         </nav>
