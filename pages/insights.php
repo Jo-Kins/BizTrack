@@ -353,7 +353,7 @@ $overallIncrease = $alertCurrentExpenses - $alertPreviousExpenses;
 if ($alertExpenseGrowth !== null && $alertExpenseGrowth >= 20) {
     $alerts[] = [
         'type' => 'warning',
-        'icon' => 'Ã¢Å¡Â Ã¯Â¸Â',
+        'icon' => 'ÃƒÂ¢Ã…Â¡Ã‚Â ÃƒÂ¯Ã‚Â¸Ã‚Â',
         'title' => 'Overall spending has increased',
         'message' => 'Your recorded expenses are up by '
             . number_format($alertExpenseGrowth, 1)
@@ -363,7 +363,7 @@ if ($alertExpenseGrowth !== null && $alertExpenseGrowth >= 20) {
 } elseif ($alertExpenseGrowth !== null && $alertExpenseGrowth < 0) {
     $alerts[] = [
         'type' => 'success',
-        'icon' => 'Ã¢Å“â€¦',
+        'icon' => 'ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦',
         'title' => 'Overall spending has reduced',
         'message' => 'Your expenses have decreased compared with the same period of the previous month.',
         'amount' => $overallIncrease
@@ -371,7 +371,7 @@ if ($alertExpenseGrowth !== null && $alertExpenseGrowth >= 20) {
 } elseif ($alertExpenseGrowth !== null) {
     $alerts[] = [
         'type' => 'info',
-        'icon' => 'Ã°Å¸â€œÅ ',
+        'icon' => 'ÃƒÂ°Ã…Â¸Ã¢â‚¬Å“Ã…Â ',
         'title' => 'Spending is relatively stable',
         'message' => 'Your total expenses have not increased significantly compared with the previous month.',
         'amount' => $overallIncrease
@@ -379,7 +379,7 @@ if ($alertExpenseGrowth !== null && $alertExpenseGrowth >= 20) {
 } else {
     $alerts[] = [
         'type' => 'info',
-        'icon' => 'Ã°Å¸â€œÅ ',
+        'icon' => 'ÃƒÂ°Ã…Â¸Ã¢â‚¬Å“Ã…Â ',
         'title' => 'Spending comparison unavailable',
         'message' => 'There is no previous-month spending to use as a comparison.',
         'amount' => 0
@@ -390,7 +390,7 @@ foreach ($categoryRows as $category) {
     if ($category['status'] === 'warning') {
         $alerts[] = [
             'type' => 'warning',
-            'icon' => 'Ã¢Å¡Â Ã¯Â¸Â',
+            'icon' => 'ÃƒÂ¢Ã…Â¡Ã‚Â ÃƒÂ¯Ã‚Â¸Ã‚Â',
             'title' => $category['name'] . ' spending has increased',
             'message' => 'Spending in this category increased by '
                 . number_format($category['growth'], 1)
@@ -400,7 +400,7 @@ foreach ($categoryRows as $category) {
     } elseif ($category['status'] === 'new') {
         $alerts[] = [
             'type' => 'info',
-            'icon' => 'Ã°Å¸â€ â€¢',
+            'icon' => 'ÃƒÂ°Ã…Â¸Ã¢â‚¬Â Ã¢â‚¬Â¢',
             'title' => 'New spending category: ' . $category['name'],
             'message' => 'Spending has been recorded in this category, but there is no previous-period amount for comparison.',
             'amount' => $category['current']
@@ -409,6 +409,90 @@ foreach ($categoryRows as $category) {
 }
 
 // --------------------------------------------------
+
+// --------------------------------------------------
+// CASH FLOW FORECAST DATA
+// --------------------------------------------------
+
+$forecastEnd = clone $currentMonth;
+$forecastStart = (clone $currentMonth)->modify('-3 months');
+
+$forecastQuery = $pdo->prepare("
+    SELECT
+        transaction_type,
+        COALESCE(SUM(amount), 0) AS total
+    FROM transactions
+    WHERE user_id = ?
+      AND transaction_date >= ?
+      AND transaction_date < ?
+    GROUP BY transaction_type
+");
+
+$forecastQuery->execute([
+    $userId,
+    $forecastStart->format('Y-m-d'),
+    $forecastEnd->format('Y-m-d')
+]);
+
+$forecastResults = $forecastQuery->fetchAll(PDO::FETCH_ASSOC);
+
+$forecastHistoryIncome = 0.0;
+$forecastHistoryExpenses = 0.0;
+
+foreach ($forecastResults as $forecastRow) {
+    if ($forecastRow['transaction_type'] === 'income') {
+        $forecastHistoryIncome = (float)$forecastRow['total'];
+    } elseif ($forecastRow['transaction_type'] === 'expense') {
+        $forecastHistoryExpenses = (float)$forecastRow['total'];
+    }
+}
+
+$forecastIncome = $forecastHistoryIncome / 3;
+$forecastExpenses = $forecastHistoryExpenses / 3;
+$forecastProfit = $forecastIncome - $forecastExpenses;
+
+$forecastHasData = !empty($forecastResults);
+
+$forecastPeriod = (clone $currentMonth)
+    ->modify('+1 month')
+    ->format('F Y');
+
+$forecastAverageStart = $forecastStart->format('F Y');
+
+$forecastAverageEnd = (clone $currentMonth)
+    ->modify('-1 month')
+    ->format('F Y');
+
+$forecastChartMax = max(
+    $forecastIncome,
+    $forecastExpenses,
+    1
+);
+
+$forecastIncomeWidth = min(
+    100,
+    ($forecastIncome / $forecastChartMax) * 100
+);
+
+$forecastExpensesWidth = min(
+    100,
+    ($forecastExpenses / $forecastChartMax) * 100
+);
+
+if (!$forecastHasData) {
+    $forecastStatus = 'insufficient';
+    $forecastStatusTitle = 'Not enough financial records';
+    $forecastStatusMessage = 'Record income and expenses in the previous three completed months to generate a meaningful forecast.';
+} elseif ($forecastExpenses >= $forecastIncome) {
+    $forecastStatus = 'warning';
+    $forecastStatusTitle = 'Cash flow warning';
+    $forecastStatusMessage = 'Your projected expenses are equal to or greater than your projected income. Consider reviewing your spending and planning ways to increase income.';
+} else {
+    $forecastStatus = 'positive';
+    $forecastStatusTitle = 'Positive projected cash flow';
+    $forecastStatusMessage = 'Your projected income is higher than your projected expenses. Continue monitoring your spending to maintain this position.';
+}
+
 // BUSINESS RECOMMENDATIONS
 // --------------------------------------------------
 
@@ -416,26 +500,26 @@ $insights = [];
 
 if ($totalIncome == 0 && $totalExpenses == 0) {
     $insights[] = [
-        'icon' => 'Ã°Å¸â€œÅ ',
+        'icon' => 'ÃƒÂ°Ã…Â¸Ã¢â‚¬Å“Ã…Â ',
         'title' => 'No financial activity yet',
         'message' => 'Record income and expenses to start receiving business insights.'
     ];
 } else {
     if ($current['income'] > $previous['income']) {
         $insights[] = [
-            'icon' => 'Ã°Å¸â€œË†',
+            'icon' => 'ÃƒÂ°Ã…Â¸Ã¢â‚¬Å“Ã‹â€ ',
             'title' => 'Income is increasing',
             'message' => 'Your income is higher than the previous month. Continue monitoring the activities contributing to this growth.'
         ];
     } elseif ($current['income'] < $previous['income']) {
         $insights[] = [
-            'icon' => 'Ã°Å¸â€œâ€°',
+            'icon' => 'ÃƒÂ°Ã…Â¸Ã¢â‚¬Å“Ã¢â‚¬Â°',
             'title' => 'Income has decreased',
             'message' => 'Review your sales, customer activity and business operations to identify possible reasons for the decrease.'
         ];
     } else {
         $insights[] = [
-            'icon' => 'Ã°Å¸â€™Â°',
+            'icon' => 'ÃƒÂ°Ã…Â¸Ã¢â‚¬â„¢Ã‚Â°',
             'title' => 'Income is unchanged',
             'message' => 'Your income is similar to the previous month.'
         ];
@@ -443,19 +527,19 @@ if ($totalIncome == 0 && $totalExpenses == 0) {
 
     if ($current['profit'] > 0) {
         $insights[] = [
-            'icon' => 'Ã°Å¸Å’Å¸',
+            'icon' => 'ÃƒÂ°Ã…Â¸Ã…â€™Ã…Â¸',
             'title' => 'Current month surplus',
             'message' => 'Your recorded income is currently greater than your expenses.'
         ];
     } elseif ($current['profit'] < 0) {
         $insights[] = [
-            'icon' => 'Ã°Å¸â€Â',
+            'icon' => 'ÃƒÂ°Ã…Â¸Ã¢â‚¬ÂÃ‚Â',
             'title' => 'Current month deficit',
             'message' => 'Your recorded expenses are currently greater than your income. Review your costs and income sources.'
         ];
     } else {
         $insights[] = [
-            'icon' => 'Ã¢Å¡â€“Ã¯Â¸Â',
+            'icon' => 'ÃƒÂ¢Ã…Â¡Ã¢â‚¬â€œÃƒÂ¯Ã‚Â¸Ã‚Â',
             'title' => 'Financial balance',
             'message' => 'Your current income and expenses are equal.'
         ];
@@ -471,13 +555,13 @@ if ($totalIncome == 0 && $totalExpenses == 0) {
 
     if ($warningCount > 0) {
         $insights[] = [
-            'icon' => 'Ã°Å¸â€™Â¡',
+            'icon' => 'ÃƒÂ°Ã…Â¸Ã¢â‚¬â„¢Ã‚Â¡',
             'title' => 'Review increasing costs',
             'message' => $warningCount . ' spending category or categories have increased by at least 20%. Check whether these costs are necessary and whether better prices are available.'
         ];
     } else {
         $insights[] = [
-            'icon' => 'Ã¢Å“â€¦',
+            'icon' => 'ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦',
             'title' => 'Monitor spending regularly',
             'message' => 'Keep recording expenses consistently so that changes in your business costs can be identified early.'
         ];
@@ -865,6 +949,125 @@ foreach ($categoryRows as $category) {
         break-inside: avoid;
     }
 }
+
+/* CASH FLOW FORECAST */
+
+.biz-insights-page .forecast-panel {
+    margin-top: 22px;
+}
+
+.biz-insights-page .forecast-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.biz-insights-page .forecast-card {
+    padding: 20px;
+    border: 1px solid var(--border-color, #e5e9f0);
+    border-radius: 14px;
+    background: var(--card-bg, #ffffff);
+}
+
+.biz-insights-page .forecast-card small {
+    display: block;
+    color: var(--muted-text, #7b8495);
+    margin-bottom: 9px;
+}
+
+.biz-insights-page .forecast-card h3 {
+    margin: 0;
+    font-size: 23px;
+    font-weight: 750;
+}
+
+.biz-insights-page .forecast-status {
+    margin-top: 20px;
+    padding: 17px 19px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color, #e5e9f0);
+}
+
+.biz-insights-page .forecast-status.warning {
+    background: rgba(211, 59, 59, 0.08);
+    border-color: rgba(211, 59, 59, 0.25);
+}
+
+.biz-insights-page .forecast-status.positive {
+    background: rgba(34, 160, 100, 0.08);
+    border-color: rgba(34, 160, 100, 0.25);
+}
+
+.biz-insights-page .forecast-status.insufficient {
+    background: rgba(120, 130, 150, 0.08);
+}
+
+.biz-insights-page .forecast-status h3 {
+    margin: 0 0 7px;
+    font-size: 16px;
+}
+
+.biz-insights-page .forecast-status p {
+    margin: 0;
+    line-height: 1.6;
+}
+
+.biz-insights-page .forecast-chart {
+    margin-top: 22px;
+}
+
+.biz-insights-page .forecast-chart h3 {
+    margin-bottom: 17px;
+}
+
+.biz-insights-page .forecast-bar-row {
+    margin-bottom: 17px;
+}
+
+.biz-insights-page .forecast-bar-heading {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 7px;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.biz-insights-page .forecast-bar-track {
+    height: 13px;
+    overflow: hidden;
+    border-radius: 20px;
+    background: var(--border-color, #e5e9f0);
+}
+
+.biz-insights-page .forecast-bar {
+    height: 100%;
+    border-radius: 20px;
+    min-width: 0;
+}
+
+.biz-insights-page .forecast-income-bar {
+    background: #299b70;
+}
+
+.biz-insights-page .forecast-expense-bar {
+    background: #e39a35;
+}
+
+.biz-insights-page .forecast-note {
+    margin-top: 18px;
+    color: var(--muted-text, #7b8495);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+@media (max-width: 600px) {
+    .biz-insights-page .forecast-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 </style>
 
 <div class="insights-heading">
@@ -1111,6 +1314,85 @@ foreach ($categoryRows as $category) {
         <?php endforeach; ?>
 
     </div>
+
+</section>
+
+<!-- CASH FLOW FORECAST DISPLAY -->
+
+<section class="insights-panel forecast-panel">
+
+    <div class="panel-heading">
+        <h2>Cash Flow Forecast</h2>
+        <p>Estimated financial performance for <?= htmlspecialchars($forecastPeriod) ?>.</p>
+    </div>
+
+    <div class="forecast-grid">
+
+        <div class="forecast-card">
+            <small>Projected Income</small>
+            <h3><?= htmlspecialchars($formatMoney($forecastIncome)) ?></h3>
+        </div>
+
+        <div class="forecast-card">
+            <small>Projected Expenses</small>
+            <h3><?= htmlspecialchars($formatMoney($forecastExpenses)) ?></h3>
+        </div>
+
+        <div class="forecast-card">
+            <small>Projected Profit</small>
+            <h3 class="<?= $forecastProfit >= 0 ? 'profit-positive' : 'profit-negative' ?>">
+                <?= htmlspecialchars($formatMoney($forecastProfit)) ?>
+            </h3>
+        </div>
+
+    </div>
+
+    <div class="forecast-status <?= htmlspecialchars($forecastStatus) ?>">
+        <h3><?= htmlspecialchars($forecastStatusTitle) ?></h3>
+        <p><?= htmlspecialchars($forecastStatusMessage) ?></p>
+    </div>
+
+    <?php if ($forecastHasData): ?>
+
+        <div class="forecast-chart">
+
+            <h3>Projected Income vs Expenses</h3>
+
+            <div class="forecast-bar-row">
+                <div class="forecast-bar-heading">
+                    <span>Income</span>
+                    <span><?= htmlspecialchars($formatMoney($forecastIncome)) ?></span>
+                </div>
+                <div class="forecast-bar-track">
+                    <div class="forecast-bar forecast-income-bar"
+                         style="width: <?= round($forecastIncomeWidth, 1) ?>%;">
+                    </div>
+                </div>
+            </div>
+
+            <div class="forecast-bar-row">
+                <div class="forecast-bar-heading">
+                    <span>Expenses</span>
+                    <span><?= htmlspecialchars($formatMoney($forecastExpenses)) ?></span>
+                </div>
+                <div class="forecast-bar-track">
+                    <div class="forecast-bar forecast-expense-bar"
+                         style="width: <?= round($forecastExpensesWidth, 1) ?>%;">
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    <?php endif; ?>
+
+    <p class="forecast-note">
+        Forecast method: Uses the average monthly income and expenses
+        recorded during <?= htmlspecialchars($forecastAverageStart) ?>
+        to <?= htmlspecialchars($forecastAverageEnd) ?>.
+        Months without transactions are included as zero.
+        This is an estimate based on past records, not a guarantee of future results.
+    </p>
 
 </section>
 
