@@ -60,164 +60,629 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Create Account | BizTrack</title>
+
     <style>
         * {
             box-sizing: border-box;
         }
 
+        :root {
+            --blue: #2478f2;
+            --cyan: #35c9f2;
+            --navy: #071426;
+            --muted: #64748b;
+        }
+
         body {
             margin: 0;
-            font-family: Arial, sans-serif;
-            background: #f1f5f9;
             min-height: 100vh;
+            padding: 20px;
+            font-family: "Segoe UI", Arial, sans-serif;
+            background: #080b14;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 20px;
         }
 
-        .register-card {
+        .main-scene {
+            position: relative;
             width: 100%;
-            max-width: 430px;
-            background: white;
-            padding: 35px;
-            border-radius: 12px;
-            box-shadow: 0 8px 30px rgba(0,0,0,0.08);
+            max-width: 1500px;
+            min-height: 720px;
+            overflow: hidden;
+            border-radius: 20px;
+
+            background-image:
+                linear-gradient(
+                    90deg,
+                    rgba(4, 15, 32, 0.94) 0%,
+                    rgba(4, 15, 32, 0.82) 42%,
+                    rgba(4, 15, 32, 0.57) 100%
+                ),
+                url("https://images.pexels.com/photos/3769021/pexels-photo-3769021.jpeg");
+
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+
+            box-shadow: 0 25px 80px rgba(0, 0, 0, 0.4);
         }
 
-        .logo {
-            text-align: center;
-            color: #155eef;
-            font-size: 30px;
-            font-weight: bold;
+        .scene-content {
+            position: relative;
+            min-height: 720px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 65px 8%;
+            gap: 45px;
+        }
+
+        .intro-section {
+            width: 55%;
+            max-width: 650px;
+            color: #fff;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 65px;
+        }
+
+        .brand-icon {
+            width: 43px;
+            height: 43px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #2478f2, #35c9f2);
+            color: white;
+            font-size: 23px;
+            font-weight: 800;
+        }
+
+        .brand-name {
+            font-size: 27px;
+            font-weight: 800;
+            letter-spacing: -1px;
+        }
+
+        .brand-name span {
+            color: var(--cyan);
+        }
+
+        .eyebrow {
+            display: inline-block;
+            padding: 8px 14px;
+            border: 1px solid rgba(53, 201, 242, 0.4);
+            border-radius: 30px;
+            color: var(--cyan);
+            background: rgba(53, 201, 242, 0.09);
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            margin-bottom: 22px;
+        }
+
+        .intro-section h1 {
+            font-size: clamp(36px, 4.3vw, 58px);
+            line-height: 1.12;
+            letter-spacing: -1.8px;
+            margin: 0 0 20px;
+            max-width: 620px;
+        }
+
+        .intro-section h1 span {
+            color: var(--cyan);
+        }
+
+        .intro-description {
+            color: rgba(255, 255, 255, 0.76);
+            font-size: 16px;
+            line-height: 1.8;
+            max-width: 510px;
+            margin-bottom: 30px;
+        }
+
+        .features {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 13px;
+            max-width: 520px;
+        }
+
+        .feature {
+            padding: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 12px;
+            background: rgba(8, 25, 47, 0.65);
+            backdrop-filter: blur(8px);
+        }
+
+        .feature-icon {
+            font-size: 21px;
             margin-bottom: 8px;
         }
 
-        .subtitle {
-            text-align: center;
-            color: #64748b;
-            margin-bottom: 28px;
-        }
-
-        label {
+        .feature strong {
             display: block;
-            margin-bottom: 7px;
-            font-weight: bold;
-            color: #334155;
+            font-size: 13px;
+            color: #fff;
+            margin-bottom: 5px;
         }
 
-        input {
+        .feature small {
+            color: rgba(255, 255, 255, 0.65);
+            font-size: 11px;
+            line-height: 1.5;
+        }
+
+        .register-card {
+            position: relative;
             width: 100%;
-            padding: 12px;
-            border: 1px solid #cbd5e1;
-            border-radius: 7px;
-            margin-bottom: 18px;
-            font-size: 15px;
+            max-width: 390px;
+            flex-shrink: 0;
+            padding: 30px;
+            border-radius: 18px;
+            background: rgba(255, 255, 255, 0.97);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
         }
 
-        input:focus {
-            outline: none;
-            border-color: #155eef;
+        .card-heading {
+            text-align: center;
+            margin-bottom: 23px;
         }
 
-        button {
-            width: 100%;
-            padding: 13px;
-            background: #155eef;
-            color: white;
-            border: none;
-            border-radius: 7px;
-            font-size: 16px;
-            font-weight: bold;
-            cursor: pointer;
+        .card-heading h2 {
+            color: #10233e;
+            font-size: 25px;
+            margin: 0 0 8px;
+            font-weight: 800;
         }
 
-        button:hover {
-            background: #124ac0;
+        .card-heading p {
+            color: #718096;
+            font-size: 13px;
+            margin: 0;
         }
 
         .message {
-            padding: 12px;
-            border-radius: 6px;
-            margin-bottom: 18px;
-            font-size: 14px;
+            padding: 11px 13px;
+            border-radius: 8px;
+            margin-bottom: 17px;
+            font-size: 13px;
+            line-height: 1.5;
         }
 
         .error {
             background: #fee2e2;
             color: #991b1b;
+            border: 1px solid #fecaca;
         }
 
         .success {
             background: #dcfce7;
             color: #166534;
+            border: 1px solid #bbf7d0;
+        }
+
+        .success a {
+            color: #166534;
+            font-weight: 800;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 7px;
+            color: #24364f;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .input-wrapper {
+            position: relative;
+        }
+
+        input {
+            width: 100%;
+            height: 43px;
+            padding: 0 13px;
+            border: 1px solid #d8e0eb;
+            border-radius: 8px;
+            background: #f8fafc;
+            color: #172b46;
+            font-size: 13px;
+            font-family: inherit;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: var(--blue);
+            background: #fff;
+            box-shadow: 0 0 0 3px rgba(36, 120, 242, 0.1);
+        }
+
+        .password-input {
+            padding-right: 65px;
+        }
+
+        .toggle-password {
+            position: absolute;
+            top: 50%;
+            right: 11px;
+            transform: translateY(-50%);
+            border: none;
+            background: transparent;
+            color: #2478f2;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            padding: 5px;
+        }
+
+        .password-hint {
+            color: #8492a6;
+            font-size: 10px;
+            margin-top: 5px;
+        }
+
+        .register-button {
+            width: 100%;
+            min-height: 45px;
+            border: none;
+            border-radius: 8px;
+            margin-top: 5px;
+            background: linear-gradient(110deg, #1768e8, #27a9ed);
+            color: #fff;
+            font-size: 14px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 7px 18px rgba(36, 120, 242, 0.22);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .register-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 22px rgba(36, 120, 242, 0.3);
         }
 
         .footer {
             text-align: center;
-            margin-top: 22px;
-            color: #64748b;
-            font-size: 14px;
+            color: #718096;
+            font-size: 12px;
+            margin-top: 20px;
         }
 
-        a {
-            color: #155eef;
+        .footer a {
+            color: #1768e8;
+            font-weight: 800;
             text-decoration: none;
-            font-weight: bold;
+        }
+
+        .footer a:hover {
+            text-decoration: underline;
+        }
+
+        .security-note {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            color: #8492a6;
+            font-size: 10px;
+            margin-top: 16px;
+        }
+
+        .scene-footer {
+            position: absolute;
+            bottom: 25px;
+            left: 8%;
+            color: rgba(255, 255, 255, 0.58);
+            font-size: 11px;
+        }
+
+        @media (max-width: 900px) {
+            .scene-content {
+                padding: 45px 5%;
+                gap: 25px;
+            }
+
+            .intro-section {
+                width: 50%;
+            }
+
+            .register-card {
+                max-width: 360px;
+                padding: 25px;
+            }
+
+            .intro-section h1 {
+                font-size: 39px;
+            }
+        }
+
+        @media (max-width: 760px) {
+            body {
+                padding: 10px;
+                align-items: flex-start;
+            }
+
+            .main-scene {
+                border-radius: 15px;
+                min-height: calc(100vh - 20px);
+            }
+
+            .scene-content {
+                min-height: calc(100vh - 20px);
+                flex-direction: column;
+                justify-content: flex-start;
+                padding: 30px 20px 65px;
+                gap: 25px;
+            }
+
+            .intro-section {
+                width: 100%;
+                max-width: 500px;
+            }
+
+            .brand {
+                margin-bottom: 25px;
+            }
+
+            .intro-section h1 {
+                font-size: 34px;
+            }
+
+            .intro-description {
+                font-size: 13px;
+                margin-bottom: 18px;
+            }
+
+            .features {
+                display: none;
+            }
+
+            .register-card {
+                max-width: 430px;
+                padding: 25px;
+            }
+
+            .scene-footer {
+                left: 20px;
+                bottom: 17px;
+            }
+        }
+
+        @media (max-width: 400px) {
+            .register-card {
+                padding: 20px;
+            }
+
+            .intro-section h1 {
+                font-size: 29px;
+            }
         }
     </style>
 </head>
+
 <body>
 
-<div class="register-card">
+<div class="main-scene">
 
-    <div class="logo">BizTrack</div>
-    <div class="subtitle">Create your business account</div>
+    <div class="scene-content">
 
-    <?php if ($error): ?>
-        <div class="message error"><?= e($error) ?></div>
-    <?php endif; ?>
+        <section class="intro-section">
 
-    <?php if ($success): ?>
-        <div class="message success">
-            <?= e($success) ?>
-            <br><br>
-            <a href="login.php">Go to Login</a>
-        </div>
-    <?php endif; ?>
+            <div class="brand">
+                <div class="brand-icon">B</div>
+                <div class="brand-name">Biz<span>Track</span></div>
+            </div>
 
-    <form method="POST" action="">
+            <div class="eyebrow">Start managing smarter</div>
 
-        <input type="hidden" name="csrf_token"
-               value="<?= e(csrf_token()) ?>">
+            <h1>
+                Your business deserves
+                <span>better financial control.</span>
+            </h1>
 
-        <label for="name">Full Name</label>
-        <input type="text" id="name" name="name"
-               value="<?= e($name) ?>" required>
+            <p class="intro-description">
+                Create your BizTrack account and take control of your
+                business income, expenses and financial performance
+                from one simple platform.
+            </p>
 
-        <label for="email">Email Address</label>
-        <input type="email" id="email" name="email"
-               value="<?= e($email) ?>" required>
+            <div class="features">
 
-        <label for="password">Password</label>
-        <input type="password" id="password" name="password"
-               minlength="8" required>
+                <div class="feature">
+                    <div class="feature-icon">📊</div>
+                    <strong>Track Performance</strong>
+                    <small>Understand how your business is performing.</small>
+                </div>
 
-        <label for="confirm_password">Confirm Password</label>
-        <input type="password" id="confirm_password"
-               name="confirm_password" minlength="8" required>
+                <div class="feature">
+                    <div class="feature-icon">💰</div>
+                    <strong>Manage Finances</strong>
+                    <small>Keep your income and expenses organized.</small>
+                </div>
 
-        <button type="submit">Create Account</button>
+                <div class="feature">
+                    <div class="feature-icon">📈</div>
+                    <strong>View Reports</strong>
+                    <small>Make better decisions using financial reports.</small>
+                </div>
 
-    </form>
+                <div class="feature">
+                    <div class="feature-icon">🔒</div>
+                    <strong>Private Account</strong>
+                    <small>Keep your business records under your account.</small>
+                </div>
 
-    <div class="footer">
-        Already have an account?
-        <a href="login.php">Login here</a>
+            </div>
+
+        </section>
+
+        <section class="register-card">
+
+            <div class="card-heading">
+                <h2>Create Account</h2>
+                <p>Join BizTrack and manage your business finances.</p>
+            </div>
+
+            <?php if ($error): ?>
+                <div class="message error">
+                    <?= e($error) ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($success): ?>
+                <div class="message success">
+                    <?= e($success) ?>
+                    <br><br>
+                    <a href="login.php">Go to Login →</a>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!$success): ?>
+
+                <form method="POST" action="">
+
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="<?= e(csrf_token()) ?>"
+                    >
+
+                    <div class="form-group">
+                        <label for="name">Full Name</label>
+                        <input
+                            type="text"
+                            id="name"
+                            name="name"
+                            placeholder="Enter your full name"
+                            value="<?= e($name) ?>"
+                            autocomplete="name"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="email">Email Address</label>
+                        <input
+                            type="email"
+                            id="email"
+                            name="email"
+                            placeholder="Enter your email address"
+                            value="<?= e($email) ?>"
+                            autocomplete="email"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Password</label>
+
+                        <div class="input-wrapper">
+                            <input
+                                class="password-input"
+                                type="password"
+                                id="password"
+                                name="password"
+                                placeholder="Create a password"
+                                minlength="8"
+                                autocomplete="new-password"
+                                required
+                            >
+
+                            <button
+                                type="button"
+                                class="toggle-password"
+                                onclick="togglePassword('password', this)"
+                            >
+                                Show
+                            </button>
+                        </div>
+
+                        <div class="password-hint">
+                            Password must contain at least 8 characters.
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="confirm_password">Confirm Password</label>
+
+                        <div class="input-wrapper">
+                            <input
+                                class="password-input"
+                                type="password"
+                                id="confirm_password"
+                                name="confirm_password"
+                                placeholder="Enter your password again"
+                                minlength="8"
+                                autocomplete="new-password"
+                                required
+                            >
+
+                            <button
+                                type="button"
+                                class="toggle-password"
+                                onclick="togglePassword('confirm_password', this)"
+                            >
+                                Show
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="register-button">
+                        Create My Account →
+                    </button>
+
+                </form>
+
+            <?php endif; ?>
+
+            <div class="footer">
+                Already have an account?
+                <a href="login.php">Login here</a>
+            </div>
+
+            <div class="security-note">
+                🔒 Your account information is protected.
+            </div>
+
+        </section>
+
+    </div>
+
+    <div class="scene-footer">
+        © <?= date('Y') ?> BizTrack. Business Finance Management System.
     </div>
 
 </div>
+
+<script>
+function togglePassword(fieldId, button) {
+    const field = document.getElementById(fieldId);
+
+    if (field.type === 'password') {
+        field.type = 'text';
+        button.textContent = 'Hide';
+    } else {
+        field.type = 'password';
+        button.textContent = 'Show';
+    }
+}
+</script>
 
 </body>
 </html>

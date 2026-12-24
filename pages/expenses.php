@@ -187,6 +187,65 @@ $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
 .category-icon {
     font-size: 15px;
 }
+/* Category selection cards */
+.category-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+}
+
+.category-option {
+    position: relative;
+    display: block;
+    margin: 0;
+    cursor: pointer;
+}
+
+.category-option input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.category-card {
+    min-height: 90px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    padding: 15px 10px;
+    border: 2px solid transparent;
+    border-radius: 12px;
+    background: var(--surface-alt);
+    color: var(--text);
+    text-align: center;
+    font-weight: 600;
+    transition: all 0.2s ease;
+}
+
+.category-card-icon {
+    font-size: 27px;
+}
+
+.category-option:hover .category-card {
+    border-color: var(--primary);
+    transform: translateY(-2px);
+}
+
+.category-option input:checked + .category-card {
+    background: var(--primary);
+    color: #ffffff;
+    border-color: var(--primary);
+    box-shadow: 0 4px 12px rgba(56, 103, 214, 0.25);
+}
+
+.category-option input:focus-visible + .category-card {
+    outline: 3px solid var(--primary);
+    outline-offset: 3px;
+}
 </style>
 
 <header class="header">
@@ -218,17 +277,52 @@ $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
         </div>
 
         <div class="form-group">
-            <label for="category">Category</label>
-            <select id="category" name="category" required>
-                <option value="">Select category</option>
-                <option value="Stock">📦 Stock</option>
-                <option value="Transport">🚚 Transport</option>
-                <option value="Utilities">⚡ Utilities</option>
-                <option value="Rent">🏠 Rent</option>
-                <option value="Salaries">👥 Salaries</option>
-                <option value="Other">📁 Other</option>
-            </select>
-        </div>
+    <label>Choose Expense Category</label>
+    <div class="category-grid">
+        <label class="category-option">
+            <input type="radio" name="category" value="Stock" required>
+            <span class="category-card">
+                <span class="category-card-icon">📦</span>
+                <span>Stock</span>
+            </span>
+        </label>
+        <label class="category-option">
+            <input type="radio" name="category" value="Transport" required>
+            <span class="category-card">
+                <span class="category-card-icon">🚚</span>
+                <span>Transport</span>
+            </span>
+        </label>
+        <label class="category-option">
+            <input type="radio" name="category" value="Utilities" required>
+            <span class="category-card">
+                <span class="category-card-icon">⚡</span>
+                <span>Utilities</span>
+            </span>
+        </label>
+        <label class="category-option">
+            <input type="radio" name="category" value="Rent" required>
+            <span class="category-card">
+                <span class="category-card-icon">🏠</span>
+                <span>Rent</span>
+            </span>
+        </label>
+        <label class="category-option">
+            <input type="radio" name="category" value="Salaries" required>
+            <span class="category-card">
+                <span class="category-card-icon">👥</span>
+                <span>Salaries</span>
+            </span>
+        </label>
+        <label class="category-option">
+            <input type="radio" name="category" value="Other" required>
+            <span class="category-card">
+                <span class="category-card-icon">📁</span>
+                <span>Other</span>
+            </span>
+        </label>
+    </div>
+</div>
 
         <div class="form-group">
             <label for="amount">Amount (KSh)</label>

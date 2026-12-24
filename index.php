@@ -664,21 +664,89 @@ if (!empty($coverImage)) {
 <body data-theme="<?php echo e($theme); ?>">
 
 <div class="container">
+<!-- SIDEBAR TOGGLE BUTTON -->
+    <button
+        type="button"
+        class="sidebar-toggle"
+        id="sidebarToggle"
+        aria-label="Open navigation"
+        aria-controls="mainSidebar"
+        aria-expanded="false"
+    >
+        <span>&#9776;</span>
+    </button>
+
+    <!-- SIDEBAR BACKDROP -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
     <!-- SIDEBAR -->
-    <aside class="sidebar">
+    <aside class="sidebar" id="mainSidebar" aria-hidden="true">
 
-        <div class="logo">Biz<span>Track</span></div>
+        <!-- OWNER PROFILE -->
+        <div class="sidebar-owner-profile">
 
-        <nav>
-            <a href="index.php" class="active">Dashboard</a>
-            <a href="pages/income.php">Income</a>
-            <a href="pages/expenses.php">Expenses</a>
-            <a href="pages/transactions.php">Transactions</a>
-            <a href="pages/reports.php">Reports</a>
-      <a href="pages/insights.php">Business Insights</a>
-            <a href="pages/settings.php">Settings</a>
-            <a href="logout.php">Logout</a>
+            <?php if (!empty($profilePicture)): ?>
+                <img
+                    src="<?php echo e($profilePicture); ?>"
+                    alt="Owner Profile Picture"
+                    class="sidebar-owner-picture"
+                >
+            <?php else: ?>
+                <div class="sidebar-owner-placeholder">
+                    <?php echo e(strtoupper(substr($userName, 0, 1))); ?>
+                </div>
+            <?php endif; ?>
+
+            <div class="sidebar-owner-details">
+                <strong><?php echo e($userName); ?></strong>
+                <span>Business Owner</span>
+            </div>
+
+        </div>
+
+        <!-- NAVIGATION -->
+        <nav class="sidebar-navigation" aria-label="Main navigation">
+
+            <a href="index.php" class="active">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>
+                <span>Dashboard</span>
+            </a>
+
+            <a href="pages/income.php">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/></svg>
+                <span>Income</span>
+            </a>
+
+            <a href="pages/expenses.php">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M16 15h2"/></svg>
+                <span>Expenses</span>
+            </a>
+
+            <a href="pages/transactions.php">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>
+                <span>Transactions</span>
+            </a>
+
+            <a href="pages/reports.php">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+                <span>Reports</span>
+            </a>
+
+            <a href="pages/insights.php">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M8 14a7 7 0 1 1 8 0c-1 .8-1 2-1 2h-6s0-1.2-1-2z"/></svg>
+                <span>Business Insights</span>
+            </a>
+
+            <a href="pages/settings.php">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.1h-2.6v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1A1.7 1.7 0 0 0 8 15a1.7 1.7 0 0 0-1.5-1H6.4v-2.6h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.8-1.8.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5v-.1H15v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.1V14h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+                <span>Settings</span>
+            </a>
+
+            <a href="logout.php" class="sidebar-logout">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg>
+                <span>Logout</span>
+            </a>
+
         </nav>
 
     </aside>
@@ -772,7 +840,7 @@ if (!empty($coverImage)) {
                         </span>
 
                         <span class="dashboard-stat-icon">
-                            ↗
+                            Ã¢â€ â€”
                         </span>
                     </div>
 
@@ -794,7 +862,7 @@ if (!empty($coverImage)) {
                         </span>
 
                         <span class="dashboard-stat-icon">
-                            ↘
+                            Ã¢â€ Ëœ
                         </span>
                     </div>
 
@@ -941,7 +1009,7 @@ if (!empty($coverImage)) {
                         href="pages/transactions.php"
                         class="dashboard-quick-link"
                     >
-                        View All →
+                        View All Ã¢â€ â€™
                     </a>
 
                 </div>

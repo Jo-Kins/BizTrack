@@ -16,6 +16,69 @@ document.addEventListener('DOMContentLoaded', function () {
     let currentRequest = null;
 
     // -------------------------------
+    // Sidebar controls
+    // -------------------------------
+
+    const sidebarToggle = document.getElementById('sidebarToggle');
+    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+    const sidebar = document.getElementById('mainSidebar');
+
+    function hasSidebarClass() {
+        return document.body.className
+            .split(/\s+/)
+            .includes('sidebar-open');
+    }
+
+    function setSidebarClass(open) {
+        let classes = document.body.className
+            .split(/\s+/)
+            .filter(Boolean);
+
+        classes = classes.filter(name => name !== 'sidebar-open');
+
+        if (open) {
+            classes.push('sidebar-open');
+        }
+
+        document.body.className = classes.join(' ');
+    }
+
+    function openSidebar() {
+        if (!sidebarToggle || !sidebar) return;
+
+        setSidebarClass(true);
+        sidebarToggle.setAttribute('aria-expanded', 'true');
+        sidebarToggle.setAttribute('aria-label', 'Close navigation');
+        sidebar.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeSidebar() {
+        if (!sidebarToggle || !sidebar) return;
+
+        setSidebarClass(false);
+        sidebarToggle.setAttribute('aria-expanded', 'false');
+        sidebarToggle.setAttribute('aria-label', 'Open navigation');
+        sidebar.setAttribute('aria-hidden', 'true');
+    }
+
+    if (sidebarToggle && sidebarBackdrop && sidebar) {
+        sidebarToggle.addEventListener('click', function () {
+            if (hasSidebarClass()) {
+                closeSidebar();
+            } else {
+                openSidebar();
+            }
+        });
+
+        sidebarBackdrop.addEventListener('click', closeSidebar);
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') {
+                closeSidebar();
+            }
+        });
+    }
+
     // Theme management
     // -------------------------------
 
@@ -434,6 +497,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!isAllowedPage(target.href)) return;
 
         event.preventDefault();
+
+        closeSidebar();
 
         loadPage(target.href);
     });
