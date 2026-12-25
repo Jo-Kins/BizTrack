@@ -84,6 +84,19 @@ $stmt = $pdo->prepare("
 ");
 $stmt->execute([$userId]);
 $incomes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+// Income summary calculations
+$totalIncome = 0;
+
+foreach ($incomes as $income) {
+    $totalIncome += (float)$income['amount'];
+}
+
+$incomeCount = count($incomes);
+
+$latestIncome = $incomeCount > 0
+    ? (float)$incomes[0]['amount']
+    : 0;
 ?>
 
 <?php if (!$isAjax): ?>
@@ -244,6 +257,230 @@ $incomes = $stmt->fetchAll(PDO::FETCH_ASSOC);
     outline: 3px solid var(--primary);
     outline-offset: 3px;
 }
+
+/* INCOME SUMMARY CARDS */
+
+.income-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    margin: 25px 0;
+}
+
+.income-summary-card {
+    display: flex;
+    align-items: center;
+    gap: 17px;
+    min-width: 0;
+    padding: 24px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.income-summary-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 28px rgba(32, 55, 100, 0.12);
+}
+
+.income-summary-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 55px;
+    height: 55px;
+    border-radius: 14px;
+    background: rgba(56, 103, 214, 0.12);
+    color: var(--primary);
+    font-size: 27px;
+}
+
+.income-summary-card:nth-child(2) .income-summary-icon {
+    background: rgba(22, 163, 106, 0.12);
+}
+
+.income-summary-card:nth-child(3) .income-summary-icon {
+    background: rgba(139, 92, 246, 0.12);
+}
+
+.income-summary-card p {
+    margin: 0 0 7px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.income-summary-card h2 {
+    margin: 0 0 6px;
+    color: var(--text);
+    font-size: 23px;
+    overflow-wrap: anywhere;
+}
+
+.income-summary-card span {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+@media (max-width: 900px) {
+    .income-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .income-summary {
+        grid-template-columns: 1fr;
+        gap: 13px;
+    }
+
+    .income-summary-card {
+        padding: 19px;
+    }
+}
+
+/* END INCOME SUMMARY CARDS */
+
+
+/* INCOME PAGE VISUAL UPGRADE */
+
+.main-content > .header {
+    margin-bottom: 25px;
+}
+
+.form-card,
+.transactions {
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+}
+
+.form-card {
+    padding: 28px;
+    margin-bottom: 25px;
+}
+
+.form-card h2,
+.transactions h2 {
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 22px;
+}
+
+.form-card .form-group {
+    margin-bottom: 22px;
+}
+
+.form-card .form-group label {
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.form-card .form-group input:not([type="radio"]) {
+    box-sizing: border-box;
+    min-height: 47px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.form-card .form-group input:not([type="radio"]):focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(56, 103, 214, 0.12);
+}
+
+.category-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.category-card {
+    min-height: 105px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+}
+
+.category-option input:checked + .category-card {
+    border: 2px solid var(--primary);
+}
+
+.submit-btn {
+    min-height: 47px;
+    padding: 13px 30px;
+    border-radius: 10px;
+    font-size: 14px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.submit-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 7px 16px rgba(56, 103, 214, 0.2);
+}
+
+.success-message,
+.error-message {
+    padding: 12px 15px;
+    border-radius: 9px;
+    font-size: 14px;
+}
+
+.success-message {
+    background: rgba(22, 163, 106, 0.10);
+}
+
+.error-message {
+    background: rgba(224, 82, 82, 0.10);
+}
+
+.transactions {
+    padding: 26px;
+}
+
+.transactions table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.transactions th {
+    padding: 16px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    font-size: 12px;
+}
+
+.transactions td {
+    padding: 17px 16px;
+}
+
+.transactions tbody tr:hover {
+    background: var(--surface-alt);
+}
+
+.transactions td.income {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+@media (max-width: 650px) {
+    .form-card,
+    .transactions {
+        padding: 18px;
+    }
+
+    .category-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .submit-btn {
+        width: 100%;
+    }
+}
+
+/* END INCOME PAGE VISUAL UPGRADE */
+
 </style>
 
 <header class="header">
@@ -255,6 +492,35 @@ $incomes = $stmt->fetchAll(PDO::FETCH_ASSOC);
         <strong><?php echo e($_SESSION['user_name'] ?? 'BizTrack User'); ?></strong>
     </div>
 </header>
+
+<section class="income-summary">
+    <div class="income-summary-card">
+        <div class="income-summary-icon">💰</div>
+        <div>
+            <p>Total Income</p>
+            <h2>KSh <?php echo number_format($totalIncome, 2); ?></h2>
+            <span>All recorded income</span>
+        </div>
+    </div>
+
+    <div class="income-summary-card">
+        <div class="income-summary-icon">📊</div>
+        <div>
+            <p>Income Records</p>
+            <h2><?php echo number_format($incomeCount); ?></h2>
+            <span>Total transactions recorded</span>
+        </div>
+    </div>
+
+    <div class="income-summary-card">
+        <div class="income-summary-icon">🪙</div>
+        <div>
+            <p>Latest Income</p>
+            <h2>KSh <?php echo number_format($latestIncome, 2); ?></h2>
+            <span>Most recent income entry</span>
+        </div>
+    </div>
+</section>
 
 <section class="form-card">
     <h2>Add New Income</h2>
