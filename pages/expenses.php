@@ -85,6 +85,18 @@ $stmt = $pdo->prepare("
 
 $stmt->execute([$userId]);
 $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$totalExpenses = 0;
+
+foreach ($expenses as $expense) {
+    $totalExpenses += (float)$expense['amount'];
+}
+
+$expenseCount = count($expenses);
+
+$latestExpense = $expenseCount > 0
+    ? (float)$expenses[0]['amount']
+    : 0;
 ?>
 
 <?php if (!$isAjax): ?>
@@ -246,6 +258,230 @@ $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
     outline: 3px solid var(--primary);
     outline-offset: 3px;
 }
+
+/* EXPENSE SUMMARY CARDS */
+
+.expense-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    margin: 25px 0;
+}
+
+.expense-summary-card {
+    display: flex;
+    align-items: center;
+    gap: 17px;
+    min-width: 0;
+    padding: 24px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.expense-summary-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 28px rgba(32, 55, 100, 0.12);
+}
+
+.expense-summary-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 55px;
+    height: 55px;
+    border-radius: 14px;
+    background: rgba(220, 76, 76, 0.12);
+    color: #dc4c4c;
+    font-size: 27px;
+}
+
+.expense-summary-card:nth-child(2) .expense-summary-icon {
+    background: rgba(22, 163, 106, 0.12);
+}
+
+.expense-summary-card:nth-child(3) .expense-summary-icon {
+    background: rgba(139, 92, 246, 0.12);
+}
+
+.expense-summary-card p {
+    margin: 0 0 7px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.expense-summary-card h2 {
+    margin: 0 0 6px;
+    color: var(--text);
+    font-size: 23px;
+    overflow-wrap: anywhere;
+}
+
+.expense-summary-card span {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+@media (max-width: 900px) {
+    .expense-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .expense-summary {
+        grid-template-columns: 1fr;
+        gap: 13px;
+    }
+
+    .expense-summary-card {
+        padding: 19px;
+    }
+}
+
+/* END EXPENSE SUMMARY CARDS */
+
+
+/* EXPENSE PAGE VISUAL UPGRADE */
+
+.main-content > .header {
+    margin-bottom: 25px;
+}
+
+.form-card,
+.transactions {
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+}
+
+.form-card {
+    padding: 28px;
+    margin-bottom: 25px;
+}
+
+.form-card h2,
+.transactions h2 {
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 22px;
+}
+
+.form-card .form-group {
+    margin-bottom: 22px;
+}
+
+.form-card .form-group label {
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.form-card .form-group input:not([type="radio"]) {
+    box-sizing: border-box;
+    min-height: 47px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.form-card .form-group input:not([type="radio"]):focus {
+    outline: none;
+    border-color: #dc4c4c;
+    box-shadow: 0 0 0 3px rgba(220, 76, 76, 0.12);
+}
+
+.category-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.category-card {
+    min-height: 105px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+}
+
+.category-option input:checked + .category-card {
+    border: 2px solid #dc4c4c;
+    background: #dc4c4c;
+    color: #ffffff;
+}
+
+.submit-btn {
+    min-height: 47px;
+    padding: 13px 30px;
+    border-radius: 10px;
+    font-size: 14px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.submit-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 7px 16px rgba(220, 76, 76, 0.2);
+}
+
+.success-message,
+.error-message {
+    padding: 12px 15px;
+    border-radius: 9px;
+    font-size: 14px;
+}
+
+.success-message {
+    background: rgba(22, 163, 106, 0.10);
+}
+
+.error-message {
+    background: rgba(224, 82, 82, 0.10);
+}
+
+.transactions {
+    padding: 26px;
+}
+
+.transactions table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+}
+
+.transactions th {
+    padding: 16px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    font-size: 12px;
+}
+
+.transactions td {
+    padding: 17px 16px;
+}
+
+.transactions tbody tr:hover {
+    background: var(--surface-alt);
+}
+
+.transactions td.expense {
+    color: #dc4c4c;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+@media (max-width: 650px) {
+    .form-card,
+    .transactions {
+        padding: 18px;
+    }
+
+    .category-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* END EXPENSE PAGE VISUAL UPGRADE */
+
 </style>
 
 <header class="header">
@@ -258,6 +494,35 @@ $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
         <strong><?php echo e($_SESSION['user_name'] ?? 'BizTrack User'); ?></strong>
     </div>
 </header>
+
+<section class="expense-summary">
+    <div class="expense-summary-card">
+        <div class="expense-summary-icon">&#x1F4B8;</div>
+        <div>
+            <p>Total Expenses</p>
+            <h2>KSh <?php echo number_format($totalExpenses, 2); ?></h2>
+            <span>All recorded expenses</span>
+        </div>
+    </div>
+
+    <div class="expense-summary-card">
+        <div class="expense-summary-icon">&#x1F4CA;</div>
+        <div>
+            <p>Expense Records</p>
+            <h2><?php echo number_format($expenseCount); ?></h2>
+            <span>Total transactions recorded</span>
+        </div>
+    </div>
+
+    <div class="expense-summary-card">
+        <div class="expense-summary-icon">&#x1F9FE;</div>
+        <div>
+            <p>Latest Expense</p>
+            <h2>KSh <?php echo number_format($latestExpense, 2); ?></h2>
+            <span>Most recent expense entry</span>
+        </div>
+    </div>
+</section>
 
 <section class="form-card">
     <h2>Add New Expense</h2>
@@ -282,42 +547,42 @@ $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
         <label class="category-option">
             <input type="radio" name="category" value="Stock" required>
             <span class="category-card">
-                <span class="category-card-icon">📦</span>
+                <span class="category-card-icon">&#x1F4E6;</span>
                 <span>Stock</span>
             </span>
         </label>
         <label class="category-option">
             <input type="radio" name="category" value="Transport" required>
             <span class="category-card">
-                <span class="category-card-icon">🚚</span>
+                <span class="category-card-icon">&#x1F69A;</span>
                 <span>Transport</span>
             </span>
         </label>
         <label class="category-option">
             <input type="radio" name="category" value="Utilities" required>
             <span class="category-card">
-                <span class="category-card-icon">⚡</span>
+                <span class="category-card-icon">&#x26A1;</span>
                 <span>Utilities</span>
             </span>
         </label>
         <label class="category-option">
             <input type="radio" name="category" value="Rent" required>
             <span class="category-card">
-                <span class="category-card-icon">🏠</span>
+                <span class="category-card-icon">&#x1F3E0;</span>
                 <span>Rent</span>
             </span>
         </label>
         <label class="category-option">
             <input type="radio" name="category" value="Salaries" required>
             <span class="category-card">
-                <span class="category-card-icon">👥</span>
+                <span class="category-card-icon">&#x1F465;</span>
                 <span>Salaries</span>
             </span>
         </label>
         <label class="category-option">
             <input type="radio" name="category" value="Other" required>
             <span class="category-card">
-                <span class="category-card-icon">📁</span>
+                <span class="category-card-icon">&#x1F4C1;</span>
                 <span>Other</span>
             </span>
         </label>
