@@ -1,4 +1,4 @@
-
+﻿
 <?php
 require_once __DIR__ . '/config/auth.php';
 require_login();
@@ -658,6 +658,216 @@ if (!empty($coverImage)) {
         font-size: 10px;
     }
 }
+
+/* =========================================================
+   BIZTRACK DASHBOARD VISUAL REFINEMENT
+========================================================= */
+
+.dashboard-background-content {
+    padding: 10px 5px 45px;
+}
+
+.dashboard-welcome {
+    padding: 12px 5px;
+    margin-bottom: 8px;
+}
+
+.dashboard-cover {
+    min-height: 205px;
+    border-radius: 20px;
+    margin: 20px 0 28px;
+    box-shadow: 0 12px 30px rgba(25, 75, 140, .16);
+}
+
+.dashboard-cover-content {
+    padding: 30px;
+}
+
+.dashboard-cover-content h2 {
+    font-size: clamp(23px, 3vw, 30px);
+    font-weight: 800;
+    letter-spacing: -.5px;
+}
+
+.dashboard-summary {
+    gap: 22px;
+    margin: 28px 0;
+}
+
+.dashboard-stat-card {
+    min-height: 165px;
+    padding: 25px;
+    border-radius: 20px;
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.dashboard-stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, .09);
+}
+
+.dashboard-stat-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 5px;
+    height: 100%;
+    background: var(--stat-glow);
+}
+
+.dashboard-stat-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    font-size: 20px;
+}
+
+.dashboard-stat-value {
+    margin-top: 22px;
+    letter-spacing: -.6px;
+}
+
+.dashboard-panel,
+.dashboard-transactions {
+    border-radius: 20px;
+    padding: 26px;
+    margin: 28px 0;
+    box-shadow: 0 5px 20px rgba(25, 45, 75, .055);
+    transition: box-shadow .2s ease;
+}
+
+.dashboard-panel-heading {
+    margin-bottom: 25px;
+}
+
+.dashboard-panel-heading h2 {
+    font-size: 20px;
+    font-weight: 750;
+    letter-spacing: -.3px;
+}
+
+.dashboard-month-list {
+    gap: 19px;
+}
+
+.dashboard-month-row {
+    grid-template-columns: 75px minmax(0, 1fr);
+    gap: 18px;
+}
+
+.dashboard-month-name {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.dashboard-bar-track {
+    height: 11px;
+    background: var(--surface-alt);
+    border-radius: 20px;
+}
+
+.dashboard-bar {
+    border-radius: 20px;
+}
+
+.dashboard-month-values {
+    font-size: 11px;
+    margin-top: 5px;
+}
+
+.dashboard-transactions th {
+    padding: 16px 14px;
+    font-size: 11px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: .45px;
+}
+
+.dashboard-transactions td {
+    padding: 16px 14px;
+    font-size: 13px;
+}
+
+.dashboard-transactions tbody tr {
+    transition: background .2s ease;
+}
+
+.dashboard-type {
+    padding: 6px 11px;
+    font-size: 11px;
+    letter-spacing: .2px;
+}
+
+.dashboard-quick-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 9px 13px;
+    border-radius: 9px;
+    background: var(--surface-alt);
+    transition: background .2s ease, color .2s ease;
+}
+
+.dashboard-quick-link:hover {
+    background: var(--primary);
+    color: #fff;
+    text-decoration: none;
+}
+
+.dashboard-empty-chart,
+.dashboard-empty-transactions {
+    border-radius: 14px;
+    padding: 35px 20px;
+}
+
+@media (max-width: 900px) {
+    .dashboard-summary {
+        gap: 15px;
+    }
+}
+
+@media (max-width: 600px) {
+    .dashboard-background-content {
+        padding: 5px 0 30px;
+    }
+
+    .dashboard-cover {
+        min-height: 155px;
+        margin: 18px 0 22px;
+    }
+
+    .dashboard-cover-content {
+        padding: 20px;
+    }
+
+    .dashboard-summary {
+        gap: 13px;
+        margin: 20px 0;
+    }
+
+    .dashboard-stat-card {
+        min-height: 135px;
+        padding: 20px;
+    }
+
+    .dashboard-panel,
+    .dashboard-transactions {
+        padding: 17px;
+        margin: 20px 0;
+        border-radius: 16px;
+    }
+
+    .dashboard-month-row {
+        grid-template-columns: 55px minmax(0, 1fr);
+        gap: 9px;
+    }
+
+    .dashboard-month-values {
+        font-size: 10px;
+    }
+}
+
 </style>
 </head>
 
@@ -840,7 +1050,7 @@ if (!empty($coverImage)) {
                         </span>
 
                         <span class="dashboard-stat-icon">
-                            Ã¢â€ â€”
+                            &#128176;
                         </span>
                     </div>
 
@@ -862,7 +1072,7 @@ if (!empty($coverImage)) {
                         </span>
 
                         <span class="dashboard-stat-icon">
-                            Ã¢â€ Ëœ
+                            &#128176;
                         </span>
                     </div>
 
@@ -1009,7 +1219,7 @@ if (!empty($coverImage)) {
                         href="pages/transactions.php"
                         class="dashboard-quick-link"
                     >
-                        View All Ã¢â€ â€™
+                        View All &#8594;
                     </a>
 
                 </div>
@@ -1112,3 +1322,6 @@ if (!empty($coverImage)) {
 
 </body>
 </html>
+
+
+
