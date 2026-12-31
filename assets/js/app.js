@@ -9,7 +9,6 @@ document.addEventListener('DOMContentLoaded', function () {
         'pages/expenses.php',
         'pages/transactions.php',
         'pages/reports.php',
-        'pages/insights.php',
         'pages/settings.php'
     ];
 
@@ -399,14 +398,18 @@ document.addEventListener('DOMContentLoaded', function () {
             currentRequest.abort();
         }
 
-        currentRequest = new AbortController();
+        const requestController = new AbortController();
+        currentRequest = requestController;
+
+        const requestId = (window.bizTrackNavigationId || 0) + 1;
+        window.bizTrackNavigationId = requestId;
 
         const requestOptions = {
             method: options.method || 'GET',
             headers: {
                 'X-Requested-With': 'XMLHttpRequest'
             },
-            signal: currentRequest.signal
+            signal: requestController.signal
         };
 
         if (options.body) {
@@ -424,13 +427,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const html = await response.text();
 
+            if (requestId !== window.bizTrackNavigationId) {
+                return;
+            }
+
             const parser = new DOMParser();
-
-            const pageDocument = parser.parseFromString(
-                html,
-                'text/html'
-            );
-
+            const pageDocument = parser.parseFromString(html, 'text/html');
             const newContent = pageDocument.querySelector('.main-content');
 
             if (!newContent) {
@@ -438,7 +440,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            // Read theme before replacing page content.
             const newTheme =
                 newContent.dataset.theme ||
                 pageDocument.body.dataset.theme;
@@ -450,7 +451,6 @@ document.addEventListener('DOMContentLoaded', function () {
             destroyReportCharts();
 
             contentArea.innerHTML = newContent.innerHTML;
-
             document.title = pageDocument.title || 'BizTrack';
 
             if (options.updateHistory !== false) {
@@ -462,25 +462,29 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             updateActiveLink(target.href);
-
             contentArea.style.opacity = '1';
 
             await initializePage();
 
         } catch (error) {
-            if (error.name === 'AbortError') return;
+            if (
+                error.name === 'AbortError' ||
+                requestId !== window.bizTrackNavigationId
+            ) {
+                return;
+            }
 
             contentArea.style.opacity = '1';
-
             console.error(error);
-
             alert('Page loading failed. Please try again.');
 
         } finally {
-            currentRequest = null;
+            if (currentRequest === requestController) {
+                currentRequest = null;
+                contentArea.style.opacity = '1';
+            }
         }
     }
-
     // -------------------------------
     // Sidebar navigation
     // -------------------------------

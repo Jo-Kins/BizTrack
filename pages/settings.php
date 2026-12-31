@@ -128,6 +128,101 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     } else {
 
+
+        $settingsAction = $_POST['settings_action'] ?? '';
+
+        if ($settingsAction !== '') {
+
+            try {
+
+                if ($settingsAction === 'restore_defaults') {
+
+                    $pdo->beginTransaction();
+
+                    $userUpdate = $pdo->prepare("
+                        UPDATE users
+                        SET theme = 'light'
+                        WHERE id = ?
+                    ");
+                    $userUpdate->execute([$userId]);
+
+                    $businessUpdate = $pdo->prepare("
+                        UPDATE business_profiles
+                        SET business_logo = NULL,
+                            cover_image = NULL
+                        WHERE user_id = ?
+                    ");
+                    $businessUpdate->execute([$userId]);
+
+                    $pdo->commit();
+
+                    delete_old_user_image($businessLogo, $userId);
+                    delete_old_user_image($coverImage, $userId);
+
+                    $businessLogo = null;
+                    $coverImage = null;
+                    $theme = 'light';
+
+                    $message = 'Settings restored to defaults successfully.';
+                    $messageType = 'success';
+
+                } elseif ($settingsAction === 'remove_cover_image') {
+
+                    $pdo->beginTransaction();
+
+                    $update = $pdo->prepare("
+                        UPDATE business_profiles
+                        SET cover_image = NULL
+                        WHERE user_id = ?
+                    ");
+                    $update->execute([$userId]);
+
+                    $pdo->commit();
+
+                    delete_old_user_image($coverImage, $userId);
+                    $coverImage = null;
+
+                    $message = 'Business cover image removed successfully.';
+                    $messageType = 'success';
+
+                } elseif ($settingsAction === 'remove_profile_picture') {
+
+                    $pdo->beginTransaction();
+
+                    $update = $pdo->prepare("
+                        UPDATE users
+                        SET profile_picture = NULL
+                        WHERE id = ?
+                    ");
+                    $update->execute([$userId]);
+
+                    $pdo->commit();
+
+                    delete_old_user_image($profilePicture, $userId);
+                    $profilePicture = null;
+
+                    $message = 'Profile picture removed successfully.';
+                    $messageType = 'success';
+
+                } else {
+
+                    $message = 'Invalid settings action.';
+                    $messageType = 'error';
+                }
+
+            } catch (Throwable $exception) {
+
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+
+                error_log('BizTrack settings action error: ' . $exception->getMessage());
+
+                $message = 'Could not complete the requested action. Please try again.';
+                $messageType = 'error';
+            }
+
+        } else {
         $businessName = trim($_POST['business_name'] ?? '');
         $businessType = trim($_POST['business_type'] ?? '');
         $phone = trim($_POST['phone'] ?? '');
@@ -350,6 +445,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $messageType = 'error';
                 }
             }
+        }
         }
     }
 }
@@ -592,6 +688,31 @@ if (!in_array($theme, ['light', 'dark'], true)) {
     border-radius: 12px;
 }
 
+.settings-action-button {
+    padding: 12px 20px;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    margin-top: 10px;
+    margin-right: 8px;
+}
+
+.remove-button {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.restore-button {
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.settings-action-button:hover {
+    filter: brightness(0.96);
+}
+
 .save-button {
     grid-column: 1 / -1;
     background: linear-gradient(135deg, #3867d6, #2852b5);
@@ -715,7 +836,32 @@ if (!in_array($theme, ['light', 'dark'], true)) {
         height: 120px;
     }
 
-    .save-button {
+    .settings-action-button {
+    padding: 12px 20px;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    margin-top: 10px;
+    margin-right: 8px;
+}
+
+.remove-button {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.restore-button {
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.settings-action-button:hover {
+    filter: brightness(0.96);
+}
+
+.save-button {
         width: 100%;
     }
 }
@@ -759,6 +905,8 @@ if (!in_array($theme, ['light', 'dark'], true)) {
         data-spa-form
         enctype="multipart/form-data"
     >
+
+        <input type="hidden" name="settings_action" id="settings_action" value="">
 
         <input
             type="hidden"
@@ -875,6 +1023,12 @@ if (!in_array($theme, ['light', 'dark'], true)) {
                     class="image-preview round"
                 >
             <?php endif; ?>
+            <?php if ($profilePicture): ?>
+                <button type="submit" class="settings-action-button remove-button" formnovalidate
+                    onclick="if (!confirm('Remove your profile picture?')) return false; document.getElementById('settings_action').value='remove_profile_picture';">
+                    Remove Profile Picture
+                </button>
+            <?php endif; ?>
 
             <div class="form-group">
                 <label for="profile_picture">Choose Profile Picture</label>
@@ -927,6 +1081,12 @@ if (!in_array($theme, ['light', 'dark'], true)) {
                     class="image-preview cover-preview"
                 >
             <?php endif; ?>
+            <?php if ($coverImage): ?>
+                <button type="submit" class="settings-action-button remove-button" formnovalidate
+                    onclick="if (!confirm('Remove your business cover image?')) return false; document.getElementById('settings_action').value='remove_cover_image';">
+                    Remove Cover Image
+                </button>
+            <?php endif; ?>
 
             <div class="form-group">
                 <label for="cover_image">Business Cover Image</label>
@@ -973,6 +1133,11 @@ if (!in_array($theme, ['light', 'dark'], true)) {
             </div>
 
         </div>
+
+        <button type="submit" class="settings-action-button restore-button" formnovalidate
+            onclick="if (!confirm('Restore defaults? This will switch to Light Mode and remove the business logo and cover image. Your business details, profile picture and dashboard background will remain unchanged.')) return false; document.getElementById('settings_action').value='restore_defaults';">
+            Restore to Defaults
+        </button>
 
         <button type="submit" class="save-button">
             Save All Settings
